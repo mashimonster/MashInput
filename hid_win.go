@@ -330,6 +330,13 @@ func (d *hidDev) run(path, name string) {
 		}
 		rawDump = fmt.Sprintf("% X", buf[:n])
 		d.parse(buf[:n], &snap)
+		// Also offer every 16-bit word of the raw report as an axis, so sticks can be
+		// found by what actually moves even if the descriptor parsing misses them.
+		for i := 0; i+1 < int(n); i++ {
+			k := hkey(0xFF00, uint16(i))
+			snap.Val[k] = int32(binary.LittleEndian.Uint16(buf[i:]))
+			snap.Rng[k] = [2]int32{0, 65535}
+		}
 		hid.snap = HidSnap{Btn: cloneB(snap.Btn), Val: cloneV(snap.Val), Rng: snap.Rng}
 		hid.have, hid.name, hid.path = true, name, path
 		hid.mu.Unlock()

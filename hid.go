@@ -159,6 +159,8 @@ func hidState(m map[string]HidSrc, s *HidSnap) State {
 func keyLabel(k uint32) string {
 	page, u := uint16(k>>16), uint16(k)
 	switch {
+	case page == 0xFF00:
+		return fmt.Sprintf("bytes %d-%d", u, u+1)
 	case page == 9:
 		return fmt.Sprintf("Button %d", u)
 	case page == 1:
