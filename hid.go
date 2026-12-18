@@ -263,6 +263,10 @@ func (l *hidLearner) feed(now time.Time, s *HidSnap) *HidSrc {
 	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
 	for _, k := range keys {
 		v, r := s.Val[k], s.Rng[k]
+		if _, seen := l.rest[k]; !seen {
+			l.rest[k] = v // first time this value is seen: that is its rest position
+			continue
+		}
 		span := float64(r[1] - r[0])
 		if span <= 0 {
 			continue
@@ -374,6 +378,14 @@ func hidStatus() HidStatus {
 	defer hid.mu.Unlock()
 	st := HidStatus{Open: hid.have, Name: hid.name, Pressed: []string{}, Axes: []HidAxis{}}
 	if hid.lrn != nil {
+		if (hid.lrn.State == "rest" || hid.lrn.State == "waiting") && hid.lrn.found == nil {
+			if el := time.Since(hid.lrn.started); el > learnRest && hid.lrn.State == "rest" {
+				hid.lrn.State = "waiting" // the pad stays quiet while nothing moves, so the clock runs here
+			}
+			if time.Since(hid.lrn.started) > learnTimeout {
+				hid.lrn.State, hid.lrn.Result = "timeout", "Nothing was pressed"
+			}
+		}
 		st.Learning, st.LState, st.Result = hid.lrn.control, hid.lrn.State, hid.lrn.Result
 	}
 	if !hid.have {
@@ -414,7 +426,15 @@ func hidStartLearn(control string) bool {
 	if !hid.have {
 		return false
 	}
-	hid.lrn = newHidLearner(control, time.Now())
+	l := newHidLearner(control, time.Now())
+	l.rest, l.restBtn = map[uint32]int32{}, map[uint32]bool{} // the rest position is whatever it is right now
+	for k, v := range hid.snap.Val {
+		l.rest[k] = v
+	}
+	for k, v := range hid.snap.Btn {
+		l.restBtn[k] = v
+	}
+	hid.lrn = l
 	return true
 }
 

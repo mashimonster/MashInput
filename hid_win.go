@@ -26,6 +26,7 @@ var (
 	pHidUsageValue = hidDLL.NewProc("HidP_GetUsageValue")
 	kernel32       = syscall.NewLazyDLL("kernel32.dll")
 	pCancelIoEx    = kernel32.NewProc("CancelIoEx")
+	pHidGetInput   = hidDLL.NewProc("HidD_GetInputReport")
 )
 
 const hidpInput = 0
@@ -52,6 +53,7 @@ type hidDev struct {
 	btnPages []uint16
 	maxBtn   map[uint16]uint32
 	vals     []valCap
+	repIDs   []byte
 	stop     bool
 }
 
@@ -206,6 +208,7 @@ func openDev(path string) *hidDev {
 			seen := map[uint16]bool{}
 			for i := 0; i < int(cnt); i++ {
 				pg := binary.LittleEndian.Uint16(raw[i*72:])
+				d.repIDs = append(d.repIDs, raw[i*72+2])
 				if !seen[pg] {
 					seen[pg] = true
 					d.btnPages = append(d.btnPages, pg)
@@ -221,6 +224,7 @@ func openDev(path string) *hidDev {
 		if st, _, _ := pHidValCaps.Call(hidpInput, uintptr(unsafe.Pointer(&raw[0])), uintptr(unsafe.Pointer(&cnt)), d.pre); st == hidpOK {
 			for i := 0; i < int(cnt); i++ {
 				b := raw[i*72 : (i+1)*72]
+				d.repIDs = append(d.repIDs, b[2])
 				v := valCap{page: binary.LittleEndian.Uint16(b[0:]), link: binary.LittleEndian.Uint16(b[6:]), bits: binary.LittleEndian.Uint16(b[18:]),
 					lo: int32(binary.LittleEndian.Uint32(b[40:])), hi: int32(binary.LittleEndian.Uint32(b[44:]))}
 				if b[12] != 0 { // a range of usages
@@ -279,6 +283,28 @@ func (d *hidDev) parse(rep []byte, s *HidSnap) {
 func (d *hidDev) run(path, name string) {
 	buf := make([]byte, d.repLen)
 	snap := HidSnap{Btn: map[uint32]bool{}, Val: map[uint32]int32{}, Rng: map[uint32][2]int32{}}
+	// Many pads only send a report when something changes, so ask for the current one now.
+	// The pad counts as open from here on, even before the first button press.
+	hid.mu.Lock()
+	hid.have, hid.name, hid.path = true, name, path
+	hid.snap = HidSnap{Btn: map[uint32]bool{}, Val: map[uint32]int32{}, Rng: map[uint32][2]int32{}}
+	hid.mu.Unlock()
+	tried := map[byte]bool{}
+	for _, id := range append([]byte{0}, d.repIDs...) {
+		if tried[id] {
+			continue
+		}
+		tried[id] = true
+		first := make([]byte, d.repLen)
+		first[0] = id
+		if r, _, _ := pHidGetInput.Call(uintptr(d.h), uintptr(unsafe.Pointer(&first[0])), uintptr(len(first))); r != 0 {
+			hid.mu.Lock()
+			d.parse(first, &snap)
+			hid.snap = HidSnap{Btn: cloneB(snap.Btn), Val: cloneV(snap.Val), Rng: snap.Rng}
+			hid.mu.Unlock()
+			break
+		}
+	}
 	for !d.stop {
 		var n uint32
 		if err := syscall.ReadFile(d.h, buf, &n, nil); err != nil || n == 0 {
