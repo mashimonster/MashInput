@@ -254,3 +254,66 @@ func TestSwapAndLock(t *testing.T) {
 		t.Errorf("lock should keep the first axis: %x", o.Buttons)
 	}
 }
+
+func fakeSnap() *HidSnap {
+	return &HidSnap{Btn: map[uint32]bool{}, Val: map[uint32]int32{}, Rng: map[uint32][2]int32{}}
+}
+
+func TestHidLearnAndState(t *testing.T) {
+	ax, hat, btn := hkey(1, 0x30), uint32(hatKey), hkey(9, 14)
+	s := fakeSnap()
+	s.Rng[ax], s.Rng[hat] = [2]int32{0, 255}, [2]int32{0, 7}
+	s.Val[ax], s.Val[hat] = 128, 8 // hat idle
+	t0 := time.Now()
+	run := func(ctl string, press func()) *HidSrc {
+		l := newLearner(ctl, t0)
+		l.feed(t0, s)
+		l.feed(t0.Add(300*time.Millisecond), s)
+		press()
+		var got *HidSrc
+		for ms := 700; ms < 1400 && got == nil; ms += 50 {
+			got = l.feed(t0.Add(time.Duration(ms)*time.Millisecond), s)
+		}
+		return got
+	}
+	if g := run("lxr", func() { s.Val[ax] = 250 }); g == nil || g.K != "axis" || g.Key != ax || g.Dir != 1 {
+		t.Fatalf("axis learn: %+v", g)
+	}
+	s.Val[ax] = 128
+	if g := run("a", func() { s.Btn[btn] = true }); g == nil || g.K != "btn" || g.Key != btn {
+		t.Fatalf("button learn: %+v", g)
+	}
+	s.Btn[btn] = false
+	if g := run("up", func() { s.Val[hat] = 0 }); g == nil || g.K != "hat" || g.Hat != 0 {
+		t.Fatalf("hat learn: %+v", g)
+	}
+	if g := run("a", func() {}); g != nil {
+		t.Fatal("nothing pressed should not learn")
+	}
+	m := map[string]HidSrc{"lxr": {K: "axis", Key: ax, Dir: 1}, "a": {K: "btn", Key: btn}, "up": {K: "hat", Key: hat, Hat: 0},
+		"right": {K: "hat", Key: hat, Hat: 2}, "l4": {K: "btn", Key: hkey(9, 20)}}
+	s.Val[ax], s.Val[hat] = 255, 1 // stick right, hat up-right
+	s.Btn[btn], s.Btn[hkey(9, 20)] = true, true
+	o := hidState(m, s)
+	if o.LX < 0.99 || o.Buttons&0x1000 == 0 || o.Buttons&btnUp == 0 || o.Buttons&btnRght == 0 || o.Extra != 1 {
+		t.Errorf("state wrong: %+v", o)
+	}
+	s.Val[hat] = 8
+	if hidState(m, s).Buttons&(btnUp|btnRght) != 0 {
+		t.Error("idle hat must press nothing")
+	}
+}
+
+func TestExtraButtonBinds(t *testing.T) {
+	c := defaultConfig()
+	c.Binds["l4"] = Bind{To: []string{"a", "lt"}}
+	c.fix()
+	var fx fxState
+	o := fx.apply(&c, time.Now(), State{Extra: 1}, State{})
+	if o.Buttons&0x1000 == 0 || o.LT != 1 {
+		t.Errorf("extra bind failed: %+v", o)
+	}
+	if o = fx.apply(&c, time.Now(), State{}, State{}); o.Buttons != 0 {
+		t.Error("unbound extras must do nothing")
+	}
+}

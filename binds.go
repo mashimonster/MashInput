@@ -18,10 +18,11 @@ type Bind struct {
 const trigPress = 0.5 // a trigger counts as pressed past this
 
 // Sources and targets share one set of names.
-var bindNames = []string{"a", "b", "x", "y", "lb", "rb", "lt", "rt", "ls", "rs", "up", "down", "left", "right", "start", "back"}
+var targetNames = []string{"a", "b", "x", "y", "lb", "rb", "lt", "rt", "ls", "rs", "up", "down", "left", "right", "start", "back"}
+var bindNames = append(append([]string{}, targetNames...), extraNames...) // extras can be pressed but not pressed for
 
-func validBind(n string) bool {
-	for _, b := range bindNames {
+func inList(l []string, n string) bool {
+	for _, b := range l {
 		if b == n {
 			return true
 		}
@@ -29,12 +30,14 @@ func validBind(n string) bool {
 	return false
 }
 
+func validBind(n string) bool { return inList(bindNames, n) }
+
 func (b *Bind) fix(self string) {
 	var to []string
 	seen := map[string]bool{}
 	for _, t := range b.To {
 		t = strings.ToLower(t)
-		if (t == "none" || validBind(t)) && !seen[t] && len(to) < 3 {
+		if (t == "none" || inList(targetNames, t)) && !seen[t] && len(to) < 3 {
 			seen[t] = true
 			to = append(to, t)
 		}
@@ -43,7 +46,7 @@ func (b *Bind) fix(self string) {
 		to = []string{"none"}
 	}
 	if len(to) == 0 {
-		to = []string{self}
+		to = []string{defaultTarget(self)}
 	}
 	b.To = to
 	b.Turbo = clampI(b.Turbo, 0, 30)
@@ -59,8 +62,16 @@ func clampI(v, lo, hi int) int {
 	return v
 }
 
+// defaultTarget is what an unset button does: itself, or nothing for extra buttons.
+func defaultTarget(self string) string {
+	if inList(extraNames, self) {
+		return "none"
+	}
+	return self
+}
+
 func (b Bind) isDefault(self string) bool {
-	return len(b.To) == 1 && b.To[0] == self && b.Turbo == 0 && !b.Cont
+	return len(b.To) == 1 && b.To[0] == defaultTarget(self) && b.Turbo == 0 && !b.Cont
 }
 
 // fixBinds cleans the map and turns old one-to-one remaps into binds.
@@ -120,6 +131,11 @@ func pressedSource(raw State, n string) bool {
 		return raw.LT > trigPress
 	case "rt":
 		return raw.RT > trigPress
+	}
+	for i, e := range extraNames {
+		if e == n {
+			return raw.Extra&(1<<uint(i)) != 0
+		}
 	}
 	return raw.Buttons&buttonBits[n] != 0
 }

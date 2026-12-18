@@ -45,3 +45,11 @@ Builds from there show "MashInput vX is available - Update now" in the app when 
 Builds made locally with build.bat are "dev" builds and never offer updates.
 To publish a new version (maintainer): release.bat v1.0.1
 Keep the exe in the same folder/path, so HidHide exceptions keep working.
+
+EXTRA BUTTONS (paddles etc.)
+XInput mode only reports the standard Xbox buttons. For the extra GameSir buttons:
+1. Put the pad in DInput mode (see the pad's manual / GameSir Connect).
+2. Open the Controller menu, choose "Raw HID (DInput mode)", pick the pad.
+3. Press Learn next to each control and press or move it. "Learn all missing" walks through the standard ones.
+4. Bindings then lists L4, R4 and Extra 1-6 as buttons you can map.
+Hide the real pad from games with HidHide (allow MashInput.exe), or the game sees two pads.
