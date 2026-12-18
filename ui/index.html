@@ -280,7 +280,7 @@ setInterval(function(){if(!cfg||!$("p-ctrl").classList.contains("show"))return;
  if(cfg.input.mode!=="hid"){devsOk=false;return}
  if(!devsOk){devsOk=true;loadDevs()}
  fetch("/api/hid/status").then(function(r){return r.json()}).then(function(s){
-  $("hstat").textContent=s.open?"Reading: "+s.name+" - "+s.info+" - "+s.reports+" reports received"+(s.lastErr?" - "+s.lastErr:""):"No pad is open yet. Put the pad in DInput mode, then press Refresh.";
+  $("hstat").textContent=s.open?"Reading: "+s.name+" - "+s.info+" - "+s.reports+" reports received"+(s.lastErr?" - "+s.lastErr:""):"No pad is open yet. Put the pad in DInput mode, then press Refresh."+(s.info?" ("+s.info+")":"");
   $("hpress").textContent=s.pressed.length?s.pressed.join(", "):"nothing";
   var a=$("haxes");a.innerHTML="";s.axes.forEach(function(x){a.appendChild(mk("span",null,x.n+" "+x.v.toFixed(2)))});
   var m=$("lmsg"),nm=(CT.filter(function(c){return c[0]===s.learning})[0]||[0,s.learning])[1];

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -65,11 +66,13 @@ func contains(s, sub string) bool {
 	return false
 }
 
-// pickJoy chooses a connected pad, preferring a GameSir and avoiding Xbox-style
-// virtual pads (MashInput's own output shows up there too).
-func pickJoy() (int, string) {
+// pickJoy chooses a connected pad. A GameSir wins; Microsoft/Xbox-style pads
+// (vendor 045E) are skipped because MashInput's own virtual pad shows up as one.
+// The second result lists every joystick Windows reports, for the status line.
+func pickJoy() (int, string, string) {
 	n, _, _ := pJoyNumDevs.Call()
 	best, bestName, bestScore := -1, "", -1
+	seen := ""
 	for id := 0; id < int(n) && id < 16; id++ {
 		var ji joyInfoEx
 		ji.Size, ji.Flags = uint32(unsafe.Sizeof(ji)), 0xFF
@@ -79,19 +82,19 @@ func pickJoy() (int, string) {
 		var c joyCaps
 		pJoyCapsW.Call(uintptr(id), uintptr(unsafe.Pointer(&c)), unsafe.Sizeof(c))
 		name := syscall.UTF16ToString(c.Name[:])
-		l := lower(name)
-		score := 1
-		if contains(l, "xbox") || contains(l, "virtual") || contains(l, "vigem") {
-			score = 0
-		}
-		if contains(l, "gamesir") || c.Mid == 0x3537 {
-			score = 2
+		seen += fmt.Sprintf(" [#%d %04x:%04x]", id, c.Mid, c.Pid)
+		score := 2
+		switch {
+		case c.Mid == 0x3537:
+			score = 3
+		case c.Mid == 0x045E:
+			continue
 		}
 		if score > bestScore {
 			best, bestName, bestScore = id, name, score
 		}
 	}
-	return best, bestName
+	return best, bestName, seen
 }
 
 func winmmStart() {
@@ -103,6 +106,7 @@ func winmmStart() {
 		id, name := -1, ""
 		snap := HidSnap{Btn: map[uint32]bool{}, Val: map[uint32]int32{}, Rng: map[uint32][2]int32{}}
 		var lastPick time.Time
+		var pickedSeen string
 		for {
 			if !winmmWanted.Load() {
 				return
@@ -117,11 +121,17 @@ func winmmStart() {
 					continue
 				}
 				lastPick = time.Now()
-				id, name = pickJoy()
+				var seen string
+				id, name, seen = pickJoy()
 				if id < 0 {
+					hid.mu.Lock()
+					hid.have = false
+					hid.info = "Windows joystick API sees:" + seen + " - no pad that is not an Xbox-style device (MashInput's own virtual pad is one)"
+					hid.mu.Unlock()
 					time.Sleep(100 * time.Millisecond)
 					continue
 				}
+				pickedSeen = seen
 			}
 			var ji joyInfoEx
 			ji.Size, ji.Flags = uint32(unsafe.Sizeof(ji)), 0xFF
@@ -148,7 +158,7 @@ func winmmStart() {
 			hid.mu.Lock()
 			hid.snap = HidSnap{Btn: cloneB(snap.Btn), Val: cloneV(snap.Val), Rng: cloneR(snap.Rng)}
 			hid.have, hid.name, hid.path = true, name+" (Windows joystick API)", "winmm"
-			hid.info = "no raw HID reports, using the Windows joystick API instead"
+			hid.info = "no raw HID reports, using the Windows joystick API; joysticks:" + pickedSeen
 			hid.mu.Unlock()
 			hidPublish()
 			time.Sleep(time.Millisecond)
