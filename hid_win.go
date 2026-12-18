@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/binary"
+	"fmt"
 	"strings"
 	"syscall"
 	"time"
@@ -289,25 +290,35 @@ func (d *hidDev) run(path, name string) {
 	hid.have, hid.name, hid.path = true, name, path
 	hid.snap = HidSnap{Btn: map[uint32]bool{}, Val: map[uint32]int32{}, Rng: map[uint32][2]int32{}}
 	hid.mu.Unlock()
-	tried := map[byte]bool{}
-	for _, id := range append([]byte{0}, d.repIDs...) {
-		if tried[id] {
-			continue
+	hid.mu.Lock()
+	hid.info = fmt.Sprintf("report %d bytes, %d button groups, %d value controls", d.repLen, len(d.btnPages), len(d.vals))
+	hid.mu.Unlock()
+	// Ask the pad for its current state, but never wait for it: some pads never answer this request.
+	go func() {
+		for _, id := range append([]byte{0}, d.repIDs...) {
+			first := make([]byte, d.repLen)
+			first[0] = id
+			if r, _, _ := pHidGetInput.Call(uintptr(d.h), uintptr(unsafe.Pointer(&first[0])), uintptr(len(first))); r != 0 {
+				hid.mu.Lock()
+				if hidSeq.Load() == 0 && !d.stop { // only if no real report arrived yet
+					var s HidSnap = HidSnap{Btn: map[uint32]bool{}, Val: map[uint32]int32{}, Rng: map[uint32][2]int32{}}
+					d.parse(first, &s)
+					hid.snap = s
+				}
+				hid.mu.Unlock()
+				return
+			}
 		}
-		tried[id] = true
-		first := make([]byte, d.repLen)
-		first[0] = id
-		if r, _, _ := pHidGetInput.Call(uintptr(d.h), uintptr(unsafe.Pointer(&first[0])), uintptr(len(first))); r != 0 {
-			hid.mu.Lock()
-			d.parse(first, &snap)
-			hid.snap = HidSnap{Btn: cloneB(snap.Btn), Val: cloneV(snap.Val), Rng: snap.Rng}
-			hid.mu.Unlock()
-			break
-		}
-	}
+	}()
 	for !d.stop {
 		var n uint32
 		if err := syscall.ReadFile(d.h, buf, &n, nil); err != nil || n == 0 {
+			hid.mu.Lock()
+			hid.lastErr = "stopped reading the pad"
+			if err != nil {
+				hid.lastErr += ": " + err.Error()
+			}
+			hid.mu.Unlock()
 			break
 		}
 		hid.mu.Lock()

@@ -318,13 +318,15 @@ func (l *hidLearner) feed(now time.Time, s *HidSnap) *HidSrc {
 // ---- shared reader state (filled by the Windows reader) ----
 
 type hidShared struct {
-	mu     sync.Mutex
-	snap   HidSnap
-	have   bool
-	name   string
-	path   string
-	lrn    *hidLearner
-	onDone func(control string, src HidSrc)
+	mu      sync.Mutex
+	snap    HidSnap
+	have    bool
+	name    string
+	path    string
+	info    string
+	lastErr string
+	lrn     *hidLearner
+	onDone  func(control string, src HidSrc)
 }
 
 var hid hidShared
@@ -364,6 +366,9 @@ type HidStatus struct {
 	Learning string    `json:"learning"`
 	LState   string    `json:"lstate"`
 	Result   string    `json:"result"`
+	Info     string    `json:"info"`
+	Reports  uint32    `json:"reports"`
+	LastErr  string    `json:"lastErr"`
 	Pressed  []string  `json:"pressed"`
 	Axes     []HidAxis `json:"axes"`
 }
@@ -376,7 +381,7 @@ type HidAxis struct {
 func hidStatus() HidStatus {
 	hid.mu.Lock()
 	defer hid.mu.Unlock()
-	st := HidStatus{Open: hid.have, Name: hid.name, Pressed: []string{}, Axes: []HidAxis{}}
+	st := HidStatus{Open: hid.have, Name: hid.name, Info: hid.info, Reports: hidSeq.Load(), LastErr: hid.lastErr, Pressed: []string{}, Axes: []HidAxis{}}
 	if hid.lrn != nil {
 		if (hid.lrn.State == "rest" || hid.lrn.State == "waiting") && hid.lrn.found == nil {
 			if el := time.Since(hid.lrn.started); el > learnRest && hid.lrn.State == "rest" {
