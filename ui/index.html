@@ -83,6 +83,7 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 .bgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0}.bgrid button{border-radius:50%;aspect-ratio:1;padding:0;font-weight:600;font-size:16px}
 #badvbox{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}
 .ltab{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:6px 22px}.ltab div{display:flex;gap:8px;align-items:center}.ltab span{flex:1}.ltab span.v{color:var(--mut);font-size:13px;flex:none;min-width:120px}.ltab .set{color:var(--out)}
+.col{display:flex;flex-direction:column;gap:26px;min-width:0}
 </style></head><body>
 <div class="shell"><div id="edge"></div>
 <nav aria-label="Menus"><div class="brand">Mashi</div><div class="sub">Input</div>
@@ -92,18 +93,20 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 <div class="body"><div class="top"><svg class="bird" viewBox="0 0 120 50" aria-hidden="true"><path d="M60 6C55 17 40 20 3 21c27 4 43 8 51 13l-3 13c5-4 13-4 18 0l-3-13c8-5 24-9 51-13C80 20 65 17 60 6Z"/></svg><h1 id="ptitle">Deadzones</h1></div><div id="upd" hidden><span id="updt"></span> <button id="updb">Update now</button></div><div id="err" role="alert"></div>
 
 <div class="page show" id="p-dead">
-<section><h2>Stick</h2><div class="seg sticktabs"></div>
+<div class="col"><section><h2>Stick</h2><div class="seg sticktabs"></div>
 <div class="stats"><div><small>Physical joystick position</small><b id="phys">0%</b></div><div class="t"><small>Translated output value</small><b id="trans">0%</b></div></div>
 <canvas id="pad" width="600" height="600"></canvas>
 <div class="read"><span>Raw <b id="rv">0, 0</b></span><span>Output <b id="ov">0, 0</b></span></div>
 <div class="read" style="justify-content:center;gap:14px;flex-wrap:wrap;margin:6px 0"><span><b style="color:var(--dead)">■</b> No output</span><span><b style="color:var(--ramp)">■</b> Output ramp</span><span><b style="color:var(--maxc)">■</b> Max output</span><span>○ your stick</span><span>● sent to game</span></div>
 <div id="shapes"></div>
 <div class="seg"><button id="zoomb">Zoom 3x</button><button id="copyb">Copy to other stick</button><button id="resetb">Reset stick</button></div></section>
-<section><h2>Deadzone</h2><div id="sl"></div></section>
 <section><h2>Stick tweaks</h2><div id="tw"></div></section>
+</div>
+<div class="col"><section><h2>Deadzone</h2><div id="sl"></div></section>
 <section><h2>Response curve</h2><div id="curves"></div>
 <canvas id="cv" class="big" width="400" height="400"></canvas><p class="note">Shows the curve on its own, from the end of the deadzone to max output (left to right), so the deadzone does not change its shape.</p></section>
 <section id="cps"><h2>Custom curve</h2><div id="cpts"></div><p class="note">These three points only apply when Custom is selected.</p></section>
+</div>
 </div>
 
 
