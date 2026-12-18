@@ -123,14 +123,53 @@ func (a *App) run() {
 		cfg := a.cfg
 		a.mu.Unlock()
 
-		if xi == nil {
+		hidMode := cfg.Input.Mode == "hid"
+		if !hidMode {
+			hidClose()
+		}
+		if xi == nil && !hidMode {
 			a.set(func(l *Live) { l.Err = "XInput is not available on this PC" })
 			time.Sleep(time.Second)
 			continue
 		}
 		var raw State
 		var pkt uint32
-		{
+		if hidMode {
+			if !hidEnsure(cfg.Input.Device) {
+				if pad != nil {
+					pad.Close()
+					pad = nil
+					a.set(func(l *Live) { l.Virtual = false })
+				}
+				a.set(func(l *Live) {
+					l.Connected, l.Slot = false, -1
+					l.Err = "No HID game controller found. Put the pad in DInput mode and pick it in the Controller menu."
+				})
+				time.Sleep(250 * time.Millisecond)
+				continue
+			}
+			if pad == nil {
+				p, err := newOutput()
+				a.set(func(l *Live) {
+					l.Virtual = err == nil
+					if err != nil {
+						l.Err = err.Error()
+					}
+				})
+				if err != nil {
+					time.Sleep(time.Second)
+					continue
+				}
+				pad = p
+				first = true
+			}
+			slot = -1
+			if !hidWith(func(s *HidSnap) { raw = hidState(cfg.Input.Map, s) }) {
+				time.Sleep(50 * time.Millisecond)
+				continue
+			}
+			pkt = hidSeq.Load()
+		} else {
 			own := int(ownSlot.Load())
 			if time.Since(scanAt) >= 250*time.Millisecond {
 				scanAt = time.Now()
@@ -314,6 +353,7 @@ func main() {
 				return
 			}
 			a.mu.Lock()
+			c.Input.Map = a.cfg.Input.Map // learned controls only change through the learn buttons
 			c.fix()
 			a.cfg = c
 			a.mu.Unlock()
@@ -362,6 +402,46 @@ func main() {
 	}
 	mux.HandleFunc("/api/hh/hide", hhAct(hhHide))
 	mux.HandleFunc("/api/hh/unhide", hhAct(hhUnhide))
+	hid.onDone = func(control string, src HidSrc) {
+		a.mu.Lock()
+		if a.cfg.Input.Map == nil {
+			a.cfg.Input.Map = map[string]HidSrc{}
+		}
+		a.cfg.Input.Map[control] = src
+		a.live.Rev++
+		save(a.cfg)
+		a.mu.Unlock()
+	}
+	mux.HandleFunc("/api/hid/devices", func(w http.ResponseWriter, r *http.Request) {
+		l := hidList()
+		if l == nil {
+			l = []HidInfo{}
+		}
+		json.NewEncoder(w).Encode(l)
+	})
+	mux.HandleFunc("/api/hid/status", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(hidStatus())
+	})
+	mux.HandleFunc("/api/hid/learn", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.Header.Get("X-MashInput") != "1" || !hidStartLearn(r.URL.Query().Get("c")) {
+			http.Error(w, "cannot learn right now (is the pad open in HID mode?)", http.StatusBadRequest)
+		}
+	})
+	mux.HandleFunc("/api/hid/clear", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.Header.Get("X-MashInput") != "1" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		a.mu.Lock()
+		if c := r.URL.Query().Get("c"); c == "all" {
+			a.cfg.Input.Map = map[string]HidSrc{}
+		} else {
+			delete(a.cfg.Input.Map, c)
+		}
+		a.live.Rev++
+		save(a.cfg)
+		a.mu.Unlock()
+	})
 	updateRoutes(mux)
 	go updateLoop()
 	mux.HandleFunc("/api/quit", func(w http.ResponseWriter, r *http.Request) {

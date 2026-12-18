@@ -23,3 +23,7 @@ func (p *vigemPad) Send(State) error             { return nil }
 func (p *vigemPad) Close()                       {}
 
 func hideConsole(*exec.Cmd) {}
+
+func hidList() []HidInfo    { return nil }
+func hidEnsure(string) bool { return false }
+func hidClose()             {}
