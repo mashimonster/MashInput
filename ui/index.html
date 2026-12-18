@@ -101,7 +101,7 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 <section><h2>Deadzone</h2><div id="sl"></div></section>
 <section><h2>Stick tweaks</h2><div id="tw"></div></section>
 <section><h2>Response curve</h2><div id="curves"></div>
-<canvas id="cv" class="big" width="400" height="400"></canvas><p class="note">Input across, output up, after the deadzone.</p></section>
+<canvas id="cv" class="big" width="400" height="400"></canvas><p class="note">Shows the curve on its own, from the end of the deadzone to max output (left to right), so the deadzone does not change its shape.</p></section>
 <section id="cps"><h2>Custom curve</h2><div id="cpts"></div><p class="note">These three points only apply when Custom is selected.</p></section>
 </div>
 
@@ -322,7 +322,7 @@ function ui(){if(!cfg)return;var s=S();
  checks();buildMap();
  var c=$("cv"),g=c.getContext("2d"),W=c.width,z=zones(s);g.clearRect(0,0,W,W);g.strokeStyle=css("--line");g.lineWidth=2;g.strokeRect(2,2,W-4,W-4);
  g.beginPath();g.moveTo(2,W-2);g.lineTo(W-2,2);g.setLineDash([6,6]);g.stroke();g.setLineDash([]);
- g.strokeStyle=css("--out");g.lineWidth=4;g.beginPath();for(var i=0;i<=200;i++){var m=i/200,o=ramp(s,m,z.dc,z.ou);i?g.lineTo(4+m*(W-8),W-4-o*(W-8)):g.moveTo(4,W-4-o*(W-8))}g.stroke()}
+ g.strokeStyle=css("--out");g.lineWidth=4;g.beginPath();for(var i=0;i<=200;i++){var m=i/200,o=ramp(s,m,0,1);i?g.lineTo(4+m*(W-8),W-4-o*(W-8)):g.moveTo(4,W-4-o*(W-8))}g.stroke()}
 var map=document.createElement("canvas");map.width=map.height=260;
 function hex(n){var c=css(n).replace("#","");return[parseInt(c.slice(0,2),16),parseInt(c.slice(2,4),16),parseInt(c.slice(4,6),16)]}
 function buildMap(){var N=260,g=map.getContext("2d"),im=g.createImageData(N,N),s=S(),z=zones(s),D=hex("--dead"),Rm=hex("--ramp"),M=hex("--maxc");
