@@ -14,7 +14,7 @@ import (
 // received nothing, so the two never fight over the same snapshot.
 
 var (
-	winmmDLL = syscall.NewLazyDLL("winmm.dll")
+	winmmDLL     = syscall.NewLazyDLL("winmm.dll")
 	pJoyPosEx    = winmmDLL.NewProc("joyGetPosEx")
 	pJoyCapsW    = winmmDLL.NewProc("joyGetDevCapsW")
 	pJoyNumDevs  = winmmDLL.NewProc("joyGetNumDevs")
