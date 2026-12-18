@@ -1,0 +1,322 @@
+package main
+
+import (
+	_ "embed"
+	"encoding/json"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sync"
+	"time"
+)
+
+//go:embed ui/index.html
+var page []byte
+
+const addr = "127.0.0.1:17420"
+
+type SlotInfo struct {
+	Present bool    `json:"present"`
+	Own     bool    `json:"own"`
+	Active  bool    `json:"active"`
+	LX      float64 `json:"lx"`
+	LY      float64 `json:"ly"`
+}
+
+type Live struct {
+	Slots     [4]SlotInfo `json:"slots"`
+	Raw       State       `json:"raw"`
+	Out       State       `json:"out"`
+	Connected bool        `json:"connected"`
+	Slot      int         `json:"slot"`
+	Virtual   bool        `json:"virtual"`
+	Err       string      `json:"err"`
+	LoopHz    int         `json:"loopHz"`
+	PadHz     int         `json:"padHz"`
+	Rev       int         `json:"rev"` // changes when settings change from the controller
+}
+
+type App struct {
+	mu   sync.Mutex
+	cfg  Config
+	live Live
+}
+
+func cfgPath() string {
+	d, _ := os.UserConfigDir()
+	old := filepath.Join(d, "Tunepad", "config.json")
+	d = filepath.Join(d, "MashInput")
+	_ = os.MkdirAll(d, 0o755)
+	p := filepath.Join(d, "config.json")
+	if _, err := os.Stat(p); err != nil { // carry over settings from the Tunepad name
+		if b, err := os.ReadFile(old); err == nil {
+			_ = os.WriteFile(p, b, 0o644)
+		}
+	}
+	return p
+}
+
+func load() Config {
+	c := defaultConfig()
+	if b, err := os.ReadFile(cfgPath()); err == nil {
+		_ = json.Unmarshal(b, &c)
+	}
+	c.fix()
+	return c
+}
+
+func save(c Config) {
+	if b, err := json.MarshalIndent(c, "", " "); err == nil {
+		_ = os.WriteFile(cfgPath(), b, 0o644)
+	}
+}
+
+func (a *App) set(f func(l *Live)) { a.mu.Lock(); f(&a.live); a.mu.Unlock() }
+
+func (a *App) snapshot() Config { a.mu.Lock(); defer a.mu.Unlock(); return a.cfg }
+
+// loadProfile switches to a saved profile, keeping the profile list and shortcuts.
+func (a *App) loadProfile(name string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, p := range a.cfg.Profiles {
+		if p.Name == name && name != "" {
+			a.cfg.Settings = p.Settings
+			a.live.Rev++
+			save(a.cfg)
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) toggleBypass() {
+	a.mu.Lock()
+	a.cfg.Bypass = !a.cfg.Bypass
+	a.live.Rev++
+	save(a.cfg)
+	a.mu.Unlock()
+}
+
+func (a *App) run() {
+	platformStart()
+	xi := findXInput()
+	var pad *vigemPad
+	slot := -1
+	var lastPkt uint32
+	loops, pkts := 0, 0
+	secAt := time.Now()
+	scanAt := time.Time{}
+	var lastPk [4]uint32
+	next := time.Now()
+	var lastSent State
+	first := true
+	var lastBtn uint16
+	var sbL, sbR snapback
+	var dl delayLine
+	for {
+		a.mu.Lock()
+		cfg := a.cfg
+		a.mu.Unlock()
+
+		if xi == nil {
+			a.set(func(l *Live) { l.Err = "XInput is not available on this PC" })
+			time.Sleep(time.Second)
+			continue
+		}
+		own := int(ownSlot.Load())
+		if time.Since(scanAt) >= 250*time.Millisecond {
+			scanAt = time.Now()
+			var sl [4]SlotInfo
+			for i := 0; i < 4; i++ {
+				st, pk, ok := readPad(xi, i)
+				sl[i] = SlotInfo{Present: ok, Own: pad != nil && i == own, Active: ok && pk != lastPk[i], LX: st.LX, LY: st.LY}
+				lastPk[i] = pk
+			}
+			a.set(func(l *Live) { l.Slots = sl })
+		}
+		if cfg.Source >= 0 && slot >= 0 && slot != cfg.Source {
+			slot = -1 // the person picked another source
+		}
+		if slot < 0 {
+			// Choose the real controller BEFORE our own virtual pad exists, so we
+			// can never mistake our own pad for the controller.
+			if pad != nil {
+				pad.Close()
+				pad = nil
+				a.set(func(l *Live) { l.Virtual = false })
+			}
+			for i := 0; i < 4; i++ {
+				if cfg.Source >= 0 && i != cfg.Source {
+					continue
+				}
+				if _, _, ok := readPad(xi, i); ok {
+					slot = i
+					break
+				}
+			}
+			if slot < 0 {
+				a.set(func(l *Live) { l.Connected = false; l.Slot = -1 })
+				time.Sleep(250 * time.Millisecond)
+				continue
+			}
+		}
+		if pad == nil {
+			p, err := newOutput()
+			a.set(func(l *Live) {
+				l.Virtual = err == nil
+				if err != nil {
+					l.Err = err.Error()
+				}
+			})
+			if err != nil {
+				time.Sleep(time.Second)
+				continue
+			}
+			pad = p
+			first = true
+		}
+		raw, pkt, ok := readPad(xi, slot)
+		if !ok {
+			slot = -1
+			a.set(func(l *Live) { l.Connected = false })
+			continue
+		}
+		if pkt != lastPkt {
+			pkts++
+			lastPkt = pkt
+		}
+		now := time.Now()
+		if cfg.Shortcuts.Enabled { // Back plus a direction loads a profile, Back plus right stick click toggles bypass
+			pressed := raw.Buttons &^ lastBtn
+			lastBtn = raw.Buttons
+			if raw.Buttons&btnBack != 0 {
+				name := ""
+				switch {
+				case pressed&btnUp != 0:
+					name = cfg.Shortcuts.Up
+				case pressed&btnRght != 0:
+					name = cfg.Shortcuts.Right
+				case pressed&btnDown != 0:
+					name = cfg.Shortcuts.Down
+				case pressed&btnLeft != 0:
+					name = cfg.Shortcuts.Left
+				}
+				if name != "" && a.loadProfile(name) {
+					cfg = a.snapshot()
+					dl.reset()
+				}
+				if pressed&btnRS != 0 {
+					a.toggleBypass()
+					cfg = a.snapshot()
+				}
+				raw.Buttons &^= btnUp | btnDown | btnLeft | btnRght | btnRS // the game never sees the second button
+			}
+		} else {
+			lastBtn = raw.Buttons
+		}
+		var out State
+		if cfg.Bypass {
+			out = raw
+		} else {
+			pin := raw
+			pin.LX, pin.LY = sbL.filter(now, raw.LX-cfg.Left.CenterX, raw.LY-cfg.Left.CenterY, cfg.Left.Snapback)
+			pin.RX, pin.RY = sbR.filter(now, raw.RX-cfg.Right.CenterX, raw.RY-cfg.Right.CenterY, cfg.Right.Snapback)
+			out = process(&cfg, pin)
+		}
+		out = dl.apply(now, out, cfg.Delay)
+		if first || out != lastSent { // an unchanged report needs no resend
+			if err := pad.Send(out); err != nil {
+				pad.Close()
+				pad = nil
+				continue
+			}
+			lastSent, first = out, false
+		}
+		loops++
+		a.set(func(l *Live) { l.Raw, l.Out, l.Connected, l.Slot, l.Err = raw, out, true, slot, "" })
+		if time.Since(secAt) >= time.Second {
+			lh, ph := loops, pkts
+			a.set(func(l *Live) { l.LoopHz, l.PadHz = lh, ph })
+			loops, pkts, secAt = 0, 0, time.Now()
+		}
+		next = next.Add(time.Second / time.Duration(cfg.PollHz))
+		if d := time.Until(next); d > 0 {
+			if cfg.PollHz > 1000 { // sleeping is too coarse above 1000 Hz, so wait by spinning
+				for time.Now().Before(next) {
+					runtime.Gosched()
+				}
+			} else {
+				time.Sleep(d)
+			}
+		} else if d < -50*time.Millisecond {
+			next = time.Now()
+		}
+	}
+}
+
+func main() {
+	ln, err := net.Listen("tcp", addr)
+	for i := 0; err != nil && len(os.Args) > 1 && os.Args[1] == "--restarted" && i < 30; i++ {
+		time.Sleep(200 * time.Millisecond) // the previous copy is still closing
+		ln, err = net.Listen("tcp", addr)
+	}
+	if err != nil { // already running: just open the window again
+		openBrowser("http://" + addr)
+		return
+	}
+	a := &App{cfg: load()}
+	a.live.Slot = -1
+	go a.run()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(page)
+	})
+	mux.HandleFunc("/api/live", func(w http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		l := a.live
+		a.mu.Unlock()
+		json.NewEncoder(w).Encode(l)
+	})
+	mux.HandleFunc("/api/config", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			if r.Header.Get("X-MashInput") != "1" { // blocks other websites from changing settings
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			c := defaultConfig()
+			if json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&c) != nil {
+				http.Error(w, "bad json", http.StatusBadRequest)
+				return
+			}
+			c.fix()
+			a.mu.Lock()
+			a.cfg = c
+			a.mu.Unlock()
+			save(c)
+		}
+		a.mu.Lock()
+		c := a.cfg
+		a.mu.Unlock()
+		json.NewEncoder(w).Encode(c)
+	})
+	updateRoutes(mux)
+	go updateLoop()
+	mux.HandleFunc("/api/quit", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.Header.Get("X-MashInput") == "1" {
+			go func() { time.Sleep(100 * time.Millisecond); os.Exit(0) }()
+		}
+	})
+	openBrowser("http://" + addr)
+	log.Fatal(http.Serve(ln, mux))
+}

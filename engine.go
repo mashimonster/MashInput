@@ -1,0 +1,352 @@
+package main
+
+import (
+	"math"
+	"strings"
+)
+
+// State is one controller sample. Sticks are -1..1 with up positive.
+type State struct {
+	LX, LY, RX, RY float64
+	LT, RT         float64
+	Buttons        uint16
+}
+
+type Stick struct {
+	Shape    string     `json:"shape"`    // circle, cross, square
+	Source   string     `json:"source"`   // off, standard, custom
+	Inner    float64    `json:"inner"`    // deadzone size, 0..100
+	Outer    float64    `json:"outer"`    // max output reached, 0..100
+	Adv      bool       `json:"adv"`      // use the separate yaw and pitch deadzones below
+	DzX      float64    `json:"dzx"`      // left and right (yaw) deadzone, cross and square
+	DzY      float64    `json:"dzy"`      // up and down (pitch) deadzone, cross and square
+	Mode     string     `json:"mode"`     // smooth: start from zero after the deadzone, jump: true position
+	Anti     float64    `json:"anti"`     // 0..100
+	Corners  float64    `json:"corners"`  // square only: 0..100, extra stretch beyond the Steam-matching square (0 = Steam)
+	Curve    string     `json:"curve"`    // linear, relaxed, extraRelaxed, aggressive, extraAggressive, wide, custom
+	Pts      [3]float64 `json:"pts"`      // custom curve at 25/50/75 percent
+	Snap     float64    `json:"snap"`     // straight-line snap in degrees, 0 = off
+	SensX    float64    `json:"sx"`       // yaw sensitivity percent
+	SensY    float64    `json:"sy"`       // pitch sensitivity percent
+	Snapback bool       `json:"snapback"` // hide the bounce when the stick is released
+	InvX     bool       `json:"invx"`
+	InvY     bool       `json:"invy"`
+	CenterX  float64    `json:"cx"` // -0.3..0.3
+	CenterY  float64    `json:"cy"`
+}
+
+type Trig struct {
+	Inner float64 `json:"inner"`
+	Outer float64 `json:"outer"`
+}
+
+// Delay is extra milliseconds added to each input group.
+type Delay struct {
+	Left     int `json:"left"`
+	Right    int `json:"right"`
+	Buttons  int `json:"buttons"`
+	Triggers int `json:"triggers"`
+}
+
+// Settings is everything a profile remembers.
+type Settings struct {
+	Left   Stick             `json:"left"`
+	Right  Stick             `json:"right"`
+	LT     Trig              `json:"lt"`
+	RT     Trig              `json:"rt"`
+	PollHz int               `json:"pollHz"`
+	Delay  Delay             `json:"delay"`
+	Remap  map[string]string `json:"remap"`
+}
+
+type Profile struct {
+	Name     string   `json:"name"`
+	Settings Settings `json:"settings"`
+}
+
+// Shortcuts load a profile by holding Back and pressing a direction.
+type Shortcuts struct {
+	Enabled bool   `json:"enabled"`
+	Up      string `json:"up"`
+	Right   string `json:"right"`
+	Down    string `json:"down"`
+	Left    string `json:"left"`
+}
+
+type Config struct {
+	Settings
+	Bypass    bool      `json:"bypass"`
+	Source    int       `json:"source"` // -1 auto, else XInput slot 0..3
+	Shortcuts Shortcuts `json:"shortcuts"`
+	Profiles  []Profile `json:"profiles"`
+}
+
+func defaultStick() Stick {
+	return Stick{Shape: "circle", Source: "custom", Inner: 10, Outer: 100, DzX: 10, DzY: 10, Mode: "smooth",
+		Corners: 0, Curve: "linear", Pts: [3]float64{25, 50, 75}, SensX: 100, SensY: 100}
+}
+
+func defaultSettings() Settings {
+	return Settings{Left: defaultStick(), Right: defaultStick(),
+		LT: Trig{0, 100}, RT: Trig{0, 100}, PollHz: 1000, Remap: map[string]string{}}
+}
+
+func defaultConfig() Config {
+	return Config{Settings: defaultSettings(), Source: -1, Profiles: []Profile{}}
+}
+
+func clampF(v, lo, hi float64) float64 { return math.Max(lo, math.Min(hi, v)) }
+
+func (s *Stick) fix() {
+	if s.Shape != "cross" && s.Shape != "square" {
+		s.Shape = "circle"
+	}
+	if s.Source != "off" && s.Source != "standard" {
+		s.Source = "custom"
+	}
+	if s.Mode != "jump" {
+		s.Mode = "smooth"
+	}
+	switch s.Curve {
+	case "linear", "relaxed", "extraRelaxed", "aggressive", "extraAggressive", "wide", "custom":
+	default:
+		s.Curve = "linear"
+	}
+	s.Inner = clampF(s.Inner, 0, 99)
+	s.Outer = clampF(s.Outer, s.Inner+1, 100)
+	s.DzX = clampF(s.DzX, 0, 99)
+	s.DzY = clampF(s.DzY, 0, 99)
+	s.Anti = clampF(s.Anti, 0, 100)
+	s.Corners = clampF(s.Corners, 0, 100)
+	s.Snap = clampF(s.Snap, 0, 20)
+	s.SensX = clampF(s.SensX, 0, 200)
+	s.SensY = clampF(s.SensY, 0, 200)
+	s.CenterX = clampF(s.CenterX, -0.3, 0.3)
+	s.CenterY = clampF(s.CenterY, -0.3, 0.3)
+	for i := range s.Pts {
+		s.Pts[i] = clampF(s.Pts[i], 0, 100)
+	}
+}
+
+func (t *Trig) fix() {
+	t.Inner = clampF(t.Inner, 0, 99)
+	t.Outer = clampF(t.Outer, t.Inner+1, 100)
+}
+
+func (d *Delay) fix() {
+	clamp := func(v *int) {
+		if *v < 0 {
+			*v = 0
+		}
+		if *v > 100 {
+			*v = 100
+		}
+	}
+	clamp(&d.Left)
+	clamp(&d.Right)
+	clamp(&d.Buttons)
+	clamp(&d.Triggers)
+}
+
+func (s *Settings) fix() {
+	s.Left.fix()
+	s.Right.fix()
+	s.LT.fix()
+	s.RT.fix()
+	s.Delay.fix()
+	switch s.PollHz {
+	case 125, 250, 500, 1000, 2000, 4000, 8000:
+	default:
+		s.PollHz = 1000
+	}
+	if s.Remap == nil {
+		s.Remap = map[string]string{}
+	}
+}
+
+func cleanName(n string) string {
+	n = strings.TrimSpace(n)
+	if r := []rune(n); len(r) > 40 {
+		n = string(r[:40])
+	}
+	return n
+}
+
+func (c *Config) fix() {
+	c.Settings.fix()
+	if c.Source < -1 || c.Source > 3 {
+		c.Source = -1
+	}
+	if len(c.Profiles) > 40 {
+		c.Profiles = c.Profiles[:40]
+	}
+	if c.Profiles == nil {
+		c.Profiles = []Profile{}
+	}
+	for i := range c.Profiles {
+		c.Profiles[i].Name = cleanName(c.Profiles[i].Name)
+		c.Profiles[i].Settings.fix()
+	}
+	sc := &c.Shortcuts
+	sc.Up, sc.Right, sc.Down, sc.Left = cleanName(sc.Up), cleanName(sc.Right), cleanName(sc.Down), cleanName(sc.Left)
+}
+
+func curveFn(s *Stick, t float64) float64 {
+	switch s.Curve {
+	case "relaxed":
+		return math.Pow(t, 1.6)
+	case "extraRelaxed":
+		return math.Pow(t, 2.3)
+	case "aggressive":
+		return math.Pow(t, 0.6)
+	case "extraAggressive":
+		return math.Pow(t, 0.4)
+	case "wide":
+		return t * t * (3 - 2*t)
+	case "custom":
+		p := [5]float64{0, s.Pts[0] / 100, s.Pts[1] / 100, s.Pts[2] / 100, 1}
+		x := t * 4
+		i := int(x)
+		if i >= 4 {
+			return 1
+		}
+		return p[i] + (p[i+1]-p[i])*(x-float64(i))
+	}
+	return t
+}
+
+// zones returns the deadzone for a circle, for the left-right axis and for the
+// up-down axis, plus the max-output point, all as 0..1 fractions.
+func (s *Stick) zones() (dc, dx, dy, ou float64) {
+	switch s.Source {
+	case "off":
+		return 0, 0, 0, 1
+	case "standard":
+		return .08, .08, .08, 1
+	}
+	dc = s.Inner / 100
+	dx, dy = dc, dc
+	if s.Adv {
+		dx, dy = s.DzX/100, s.DzY/100
+	}
+	return dc, dx, dy, s.Outer / 100
+}
+
+// ramp maps a deflection 0..1 to an output 0..1 through the deadzone dz, the
+// max-output point ou, the curve and the anti-deadzone.
+func ramp(s *Stick, m, dz, ou float64) float64 {
+	if m <= dz {
+		return 0
+	}
+	ou = math.Max(ou, dz+0.01)
+	var t float64
+	if s.Mode == "jump" {
+		t = clampF(m/ou, 0, 1)
+	} else {
+		t = clampF((m-dz)/(ou-dz), 0, 1)
+	}
+	a := s.Anti / 100
+	return a + (1-a)*curveFn(s, t)
+}
+
+// Circle: one radial deadzone. Square and Cross: each axis has its own
+// deadzone, so the dead area is a cross. Cross also keeps the result inside
+// the round gate; Square stretches the round stick out to the square corners
+// first so both axes can reach full on a diagonal.
+func stickOut(s *Stick, x, y float64) (float64, float64) {
+	dc, dx, dy, ou := s.zones()
+	var ox, oy float64
+	if s.Shape == "circle" {
+		if m := math.Hypot(x, y); m >= 1e-6 {
+			k := ramp(s, m, dc, ou) / m
+			ox, oy = x*k, y*k
+		}
+	} else {
+		if s.Shape == "square" {
+			m, mx := math.Hypot(x, y), math.Max(math.Abs(x), math.Abs(y))
+			if mx > 1e-6 {
+				// Stretch curve fitted to Steam's Square readings (Corner reach 0 = Steam);
+				// it climbs with the diagonal then levels off, the slider raises the ceiling
+				d := m/mx - 1
+				k := 1 + (0.29+s.Corners/100*0.15)*(1-math.Exp(-d/0.19))
+				x, y = x*k, y*k
+			}
+		}
+		if s.Shape == "square" {
+			ou *= 0.985 // calibrated against Steam's readings
+		}
+		ox = math.Copysign(ramp(s, math.Abs(x), dx, ou), x)
+		oy = math.Copysign(ramp(s, math.Abs(y), dy, ou), y)
+		if s.Shape == "cross" {
+			if m := math.Hypot(ox, oy); m > 1 {
+				ox, oy = ox/m, oy/m
+			}
+		}
+	}
+	if s.Snap > 0 { // a nearly straight push becomes perfectly straight
+		lim := math.Tan(s.Snap * math.Pi / 180)
+		m := math.Min(math.Hypot(ox, oy), 1)
+		if math.Abs(ox) <= math.Abs(oy)*lim {
+			ox, oy = 0, math.Copysign(m, oy)
+		} else if math.Abs(oy) <= math.Abs(ox)*lim {
+			ox, oy = math.Copysign(m, ox), 0
+		}
+	}
+	ox, oy = clampF(ox*s.SensX/100, -1, 1), clampF(oy*s.SensY/100, -1, 1)
+	if s.InvX {
+		ox = -ox
+	}
+	if s.InvY {
+		oy = -oy
+	}
+	return ox, oy
+}
+
+func trigOut(t *Trig, v float64) float64 {
+	dz, ou := t.Inner/100, t.Outer/100
+	if v <= dz {
+		return 0
+	}
+	return clampF((v-dz)/(ou-dz), 0, 1)
+}
+
+const (
+	btnUp   = 0x0001
+	btnDown = 0x0002
+	btnLeft = 0x0004
+	btnRght = 0x0008
+	btnBack = 0x0020
+	btnRS   = 0x0080
+)
+
+var buttonBits = map[string]uint16{
+	"up": btnUp, "down": btnDown, "left": btnLeft, "right": btnRght,
+	"start": 0x0010, "back": btnBack, "ls": 0x0040, "rs": btnRS,
+	"lb": 0x0100, "rb": 0x0200, "a": 0x1000, "b": 0x2000, "x": 0x4000, "y": 0x8000,
+}
+
+func remapButtons(c *Config, in uint16) uint16 {
+	var out uint16
+	for name, bit := range buttonBits {
+		if in&bit == 0 {
+			continue
+		}
+		to, ok := c.Remap[name]
+		if !ok || to == name {
+			out |= bit
+		} else if b, ok := buttonBits[to]; ok {
+			out |= b
+		} // anything else (such as "none") drops the press
+	}
+	return out | in&0x0400 // guide passes through
+}
+
+// process applies the settings. The sticks must already be centred.
+func process(c *Config, in State) State {
+	o := in
+	o.LX, o.LY = stickOut(&c.Left, in.LX, in.LY)
+	o.RX, o.RY = stickOut(&c.Right, in.RX, in.RY)
+	o.LT, o.RT = trigOut(&c.LT, in.LT), trigOut(&c.RT, in.RT)
+	o.Buttons = remapButtons(c, in.Buttons)
+	return o
+}
