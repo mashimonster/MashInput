@@ -98,7 +98,7 @@ func TestOldSettingsStillLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.fix()
-	if c.Left.Shape != "square" || c.Left.Inner != 15 || c.Right.Curve != "relaxed" || c.PollHz != 4000 || c.Source != 1 || c.Remap["a"] != "b" {
+	if c.Left.Shape != "square" || c.Left.Inner != 15 || c.Right.Curve != "relaxed" || c.PollHz != 4000 || c.Source != 1 || c.Binds["a"].To[0] != "b" {
 		t.Errorf("old values lost: %+v", c)
 	}
 	if c.Left.Source != "custom" || c.Left.SensX != 100 || c.Left.Mode != "smooth" {
@@ -188,5 +188,69 @@ func TestSteamSquareReadings(t *testing.T) {
 func TestVersionNewer(t *testing.T) {
 	if !versionNewer("v1.10.0", "v1.9.5") || versionNewer("v1.0.0", "v1.0.0") || versionNewer("v0.9.0", "v1.0.0") {
 		t.Error("version compare wrong")
+	}
+}
+
+func TestBinds(t *testing.T) {
+	c := defaultConfig()
+	c.Binds["a"] = Bind{To: []string{"b", "x", "y", "lb"}} // only 3 are kept
+	c.Binds["x"] = Bind{To: []string{"none"}}
+	c.Binds["lt"] = Bind{To: []string{"a"}}
+	c.Binds["rb"] = Bind{To: []string{"rb"}, Turbo: 10}
+	c.fix()
+	if len(c.Binds["a"].To) != 3 {
+		t.Fatal("multi-map limit", c.Binds["a"])
+	}
+	if _, ok := c.Binds["rb"]; !ok {
+		t.Fatal("turbo bind must be kept")
+	}
+	var fx fxState
+	t0 := time.Now()
+	in := State{Buttons: 0x1000 | 0x4000, LT: 1}
+	o := fx.apply(&c, t0, in, in)
+	if o.Buttons != 0xf000 || o.LT != 0 { // A sends B, X, Y; LT sends A; X itself is disabled
+		t.Errorf("mapping wrong: %x lt=%v", o.Buttons, o.LT)
+	}
+	if o = fx.apply(&c, t0, State{Buttons: 0x4000}, State{Buttons: 0x4000}); o.Buttons != 0 {
+		t.Errorf("disabled button leaked: %x", o.Buttons)
+	}
+	// turbo: on at start, off half a period later
+	in = State{Buttons: 0x0200}
+	if fx.apply(&c, t0, in, in).Buttons&0x0200 == 0 {
+		t.Error("turbo should start pressed")
+	}
+	if fx.apply(&c, t0.Add(60*time.Millisecond), in, in).Buttons&0x0200 != 0 {
+		t.Error("turbo should release after half a period")
+	}
+	// continuous: press toggles on, release keeps it, next press toggles off
+	c.Binds["y"] = Bind{To: []string{"y"}, Cont: true}
+	press, rel := State{Buttons: 0x8000}, State{}
+	if fx.apply(&c, t0, press, press).Buttons&0x8000 == 0 {
+		t.Error("cont on")
+	}
+	if fx.apply(&c, t0, rel, rel).Buttons&0x8000 == 0 {
+		t.Error("cont should hold after release")
+	}
+	fx.apply(&c, t0, press, press)
+	if fx.apply(&c, t0, rel, rel).Buttons&0x8000 != 0 {
+		t.Error("cont off")
+	}
+}
+
+func TestSwapAndLock(t *testing.T) {
+	c := defaultConfig()
+	c.SwapDpad = true
+	var fx fxState
+	o := fx.apply(&c, time.Now(), State{Buttons: btnUp}, State{LX: -0.9})
+	if o.LY != 1 || o.Buttons&btnLeft == 0 || o.Buttons&btnUp != 0 {
+		t.Errorf("swap wrong: %+v", o)
+	}
+	c.SwapDpad, c.DpadLock = false, true
+	fx.reset()
+	now := time.Now()
+	fx.apply(&c, now, State{Buttons: btnLeft}, State{})
+	o = fx.apply(&c, now, State{Buttons: btnLeft | btnUp}, State{})
+	if o.Buttons&btnLeft == 0 || o.Buttons&btnUp != 0 {
+		t.Errorf("lock should keep the first axis: %x", o.Buttons)
 	}
 }

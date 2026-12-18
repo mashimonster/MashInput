@@ -70,10 +70,22 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 @media (prefers-reduced-motion:reduce){body.auto nav,body.auto nav.open{transition:none}}
 @media(max-width:700px){.shell{flex-direction:column}nav{width:auto;height:auto;position:static;flex-direction:row;flex-wrap:wrap}.foot{margin:0;flex-direction:row;align-items:center}h1{font-size:40px}.row{grid-template-columns:120px 1fr 52px}}
 #upd{margin:8px 0;padding:8px 12px;border:2px solid var(--acc);display:flex;gap:12px;align-items:center}#upd[hidden]{display:none}
+.bsec svg{width:100%;max-width:900px;display:block;margin:0 auto}
+#pad2 .body{fill:var(--well);stroke:var(--line);stroke-width:3}#pad2 .dot{fill:var(--raw)}#pad2 .ln{stroke:var(--raw);stroke-width:1.5;fill:none;opacity:.8}
+#pad2 .part{fill:none;stroke:var(--line);stroke-width:3}
+#pad2 .bl{cursor:pointer}#pad2 .bl circle{fill:var(--panel);stroke:var(--mut);stroke-width:2}#pad2 .bl text{fill:var(--tx);font:600 17px Barlow,"Segoe UI",sans-serif;text-anchor:middle;dominant-baseline:central}
+#pad2 .bl .sub{font-size:11px;fill:var(--mut)}#pad2 .bl:hover circle,#pad2 .bl:focus-visible circle{stroke:var(--acc)}#pad2 .bl:focus-visible{outline:none}
+#pad2 .bl.set circle{fill:var(--acc);stroke:var(--acc)}#pad2 .bl.set text{fill:var(--onacc)}#pad2 .bl.set .sub{fill:var(--tx)}
+#pad2 .bl.live circle{stroke:var(--out);stroke-width:4}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:50}.modal[hidden]{display:none}
+.mbox{background:var(--panel);border:2px solid var(--line);padding:22px 26px;width:min(460px,94vw);max-height:92vh;overflow:auto;position:relative}
+.mx{position:absolute;right:10px;top:8px;border:0;background:none;font-size:20px;color:var(--tx)}
+.bgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0}.bgrid button{border-radius:50%;aspect-ratio:1;padding:0;font-weight:600;font-size:16px}
+#badvbox{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}
 </style></head><body>
 <div class="shell"><div id="edge"></div>
 <nav aria-label="Menus"><div class="brand">Mashi</div><div class="sub">Input</div>
-<button class="nv on" data-p="dead">Deadzones</button><button class="nv" data-p="trig">Triggers</button><button class="nv" data-p="curve">Curves</button><button class="nv" data-p="bind">Bindings</button><button class="nv" data-p="speed">Speed</button><button class="nv" data-p="prof">Profiles</button>
+<button class="nv on" data-p="dead">Deadzones</button><button class="nv" data-p="trig">Triggers</button><button class="nv" data-p="bind">Bindings</button><button class="nv" data-p="speed">Speed</button><button class="nv" data-p="prof">Profiles</button>
 <div class="foot"><div class="tag">@mashigoat</div><span class="chip" id="cIn">Controller</span><span class="chip" id="cOut">Virtual pad</span>
 <label><input type="checkbox" id="bypass"> Bypass (send untouched)</label><button id="themeb">Light mode</button><button id="autob">Auto-hide menu: off</button><button id="updchk">Check for updates</button><button id="quit">Quit</button></div></nav>
 <div class="body"><div class="top"><svg class="bird" viewBox="0 0 120 50" aria-hidden="true"><path d="M60 6C55 17 40 20 3 21c27 4 43 8 51 13l-3 13c5-4 13-4 18 0l-3-13c8-5 24-9 51-13C80 20 65 17 60 6Z"/></svg><h1 id="ptitle">Deadzones</h1></div><div id="upd" hidden><span id="updt"></span> <button id="updb">Update now</button></div><div id="err" role="alert"></div>
@@ -88,18 +100,22 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 <div class="seg"><button id="zoomb">Zoom 3x</button><button id="copyb">Copy to other stick</button><button id="resetb">Reset stick</button></div></section>
 <section><h2>Deadzone</h2><div id="sl"></div></section>
 <section><h2>Stick tweaks</h2><div id="tw"></div></section>
+<section><h2>Response curve</h2><div id="curves"></div>
+<canvas id="cv" class="big" width="400" height="400"></canvas><p class="note">Input across, output up, after the deadzone.</p></section>
+<section id="cps"><h2>Custom curve</h2><div id="cpts"></div><p class="note">These three points only apply when Custom is selected.</p></section>
 </div>
 
 
 <div class="page" id="p-trig"><section><h2>Trigger deadzones</h2><div id="tr"></div><p class="note">Gray is the raw pull, green is what the game gets. Start is where output begins, end is where it reaches full.</p></section></div>
 
-<div class="page" id="p-curve">
-<section><h2>Response curve</h2><div class="seg sticktabs"></div><div id="curves"></div>
-<canvas id="cv" class="big" width="400" height="400"></canvas><p class="note">Input across, output up, after the deadzone.</p></section>
-<section><h2>Custom curve</h2><div id="cpts"></div><p class="note">These three points only apply when Custom is selected.</p></section>
-</div>
-
-<div class="page" id="p-bind"><section style="grid-column:1/-1"><h2>Button bindings</h2><div class="remap" id="rm"></div><p class="note">Names are Xbox names (A, B, X, Y). Pick “none” to disable a button.</p></section></div>
+<div class="page" id="p-bind"><section class="bsec" style="grid-column:1/-1"><h2>Button bindings</h2>
+<p class="note" style="margin:0 0 6px">Click a button to choose what it does. Mapped buttons light up.</p>
+<svg id="pad2" viewBox="0 0 900 470" role="group" aria-label="Controller"></svg>
+<div id="bopts"></div><div class="seg"><button id="bresetall">Reset all bindings</button></div>
+<p class="note">MashInput sends a virtual Xbox pad, so buttons can only be mapped to other controller buttons. Your GameSir paddles (L4, R4) are set in GameSir Connect and arrive as the buttons you gave them there.</p></section></div>
+<div id="bm" class="modal" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="bmt"><button class="mx" id="bmx" aria-label="Close">✕</button>
+<h3 id="bmt">Map to</h3><div id="bgrid" class="bgrid"></div><div class="seg"><button id="badv">Advanced settings</button><button id="bone">Reset this button</button></div>
+<div id="badvbox" hidden></div></div></div>
 
 <div class="page" id="p-speed">
 <section><h2>Polling rate</h2><div class="hz"><span id="hz">0</span> Hz</div>
@@ -198,6 +214,7 @@ mkTrig("lt","Left trigger");mkTrig("rt","Right trigger");
 /* ---- Curves ---- */
 var CURVES=[["linear","Linear"],["relaxed","Relaxed"],["extraRelaxed","Extra relaxed"],["aggressive","Aggressive"],["extraAggressive","Extra aggressive"],["wide","Wide"],["custom","Custom"]];
 segs($("curves"),CURVES,function(){return S().curve},function(v){S().curve=v});
+reg($("cps"),function(){},function(s){return s.curve==="custom"});
 [0,1,2].forEach(function(n){slider($("cpts"),"Curve at "+(n+1)*25+"%",{get:function(){return S().pts[n]},set:function(v){S().pts[n]=v},vis:function(s){return s.curve==="custom"}})});
 
 /* ---- Shapes ---- */
@@ -208,9 +225,44 @@ $("copyb").onclick=function(){var o=cur==="left"?"right":"left",c=clone(S());c.c
 $("resetb").onclick=function(){var s=clone(DEF);s.cx=S().cx;s.cy=S().cy;cfg[cur]=s;post();ui()};
 
 /* ---- Bindings ---- */
-var rm=$("rm");BTN.forEach(function(b){var d=mk("div");d.appendChild(mk("span",null,b.toUpperCase()));var s=mk("select");
- s.setAttribute("aria-label","Remap "+b);BTN.concat(["none"]).forEach(function(o){var op=mk("option",null,o);op.value=o;s.appendChild(op)});
- s.onchange=function(){if(s.value===b)delete cfg.remap[b];else cfg.remap[b]=s.value;post()};s._b=b;d.appendChild(s);rm.appendChild(d)});
+var NM={a:"A",b:"B",x:"X",y:"Y",lb:"LB",rb:"RB",lt:"LT",rt:"RT",ls:"L3",rs:"R3",up:"▲",down:"▼",left:"◀",right:"▶",start:"≡",back:"⧉",none:"⊘"};
+var GRID=["a","b","x","y","up","down","left","right","lb","rb","lt","rt","ls","rs","back","start","none"];
+var bcur="a";
+function getB(n){var b=cfg.binds&&cfg.binds[n];return b?clone(b):{to:[n],turbo:0,cont:false}}
+function putB(n,b){if(!cfg.binds)cfg.binds={};if(b.to.length===1&&b.to[0]===n&&!b.turbo&&!b.cont)delete cfg.binds[n];else cfg.binds[n]=b}
+function B(){return getB(bcur)}
+function edB(f){var b=B();f(b);putB(bcur,b);post();ui()}
+/* controller drawing: label position, anchor on the pad */
+var LAB=[["lt",70,50,268,92],["lb",70,112,298,106],["left",70,178,312,190],["up",70,238,330,170],["down",70,298,330,210],["right",70,358,348,190],
+ ["rt",830,50,632,92],["rb",830,112,602,106],["y",830,178,570,168],["b",830,238,592,190],["a",830,298,570,212],["x",830,358,548,190],
+ ["ls",400,430,400,256],["rs",500,430,500,256],["back",375,40,420,166],["start",525,40,480,166]];
+(function(){var s=$("pad2"),h='<path class="body" d="M200 150C200 110 260 95 330 100L570 100C640 95 700 110 700 150C720 230 740 330 700 380C675 410 635 395 615 365C600 340 575 315 540 315L360 315C325 315 300 340 285 365C265 395 225 410 200 380C160 330 180 230 200 150Z"/>'+
+ '<circle class="part" cx="400" cy="255" r="36"/><circle class="part" cx="500" cy="255" r="36"/><path class="part" d="M322 174h16v10h10v16h-10v10h-16v-10h-10v-16h10z" transform="translate(-4,-2)"/>'+
+ '<circle class="part" cx="570" cy="190" r="48"/><circle class="part" cx="450" cy="195" r="16"/>';
+ LAB.forEach(function(l){h+='<line class="ln" x1="'+l[1]+'" y1="'+l[2]+'" x2="'+l[3]+'" y2="'+l[4]+'"/><circle class="dot" cx="'+l[3]+'" cy="'+l[4]+'" r="4"/>'});
+ LAB.forEach(function(l){h+='<g class="bl" tabindex="0" role="button" data-n="'+l[0]+'" transform="translate('+l[1]+' '+l[2]+')"><circle r="25"/><text class="m">'+NM[l[0]]+'</text><text class="sub" y="36"></text></g>'});
+ s.innerHTML=h;
+ [].forEach.call(s.querySelectorAll(".bl"),function(g){g.onclick=function(){openBind(g.dataset.n)};g.onkeydown=function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();openBind(g.dataset.n)}}})})();
+function bindText(b){return b.to.map(function(x){return NM[x]}).join("+")+(b.turbo?"·"+b.turbo+"Hz":"")+(b.cont?"·tgl":"")}
+function renderBinds(){var s=$("pad2");if(!s)return;[].forEach.call(s.querySelectorAll(".bl"),function(g){var n=g.dataset.n,b=getB(n),set=!(b.to.length===1&&b.to[0]===n&&!b.turbo&&!b.cont);
+ g.setAttribute("class","bl"+(set?" set":""));g.querySelector(".sub").textContent=set?bindText(b):"";g.setAttribute("aria-label",NM[n]+(set?" mapped to "+bindText(b):""))});
+ [].forEach.call($("bgrid").children,function(k){var b=B();k.className=b.to.indexOf(k.dataset.k)>=0?"on":""});$("bmt").textContent=(NM[bcur]||bcur)+" maps to";$("badv").className=$("badvbox").hidden?"":"on"}
+function openBind(n){bcur=n;multiFlag=false;$("bm").hidden=false;$("badvbox").hidden=!(B().to.length>1||B().turbo||B().cont);ui();$("bgrid").children[0].focus()}
+function closeBind(){$("bm").hidden=true}
+GRID.forEach(function(k){var b=mk("button",null,NM[k]);b.dataset.k=k;b.setAttribute("aria-label",k==="none"?"Disabled":k==="back"?"Back":k==="start"?"Menu":NM[k]);
+ b.onclick=function(){edB(function(x){if(k==="none"){x.to=["none"];return}var multi=multiOn();if(!multi){x.to=[k];return}
+  var l=x.to.filter(function(z){return z!=="none"}),i=l.indexOf(k);if(i>=0)l.splice(i,1);else if(l.length<3)l.push(k);x.to=l.length?l:[bcur]})};$("bgrid").appendChild(b)});
+var multiFlag=false;function multiOn(){return multiFlag||B().to.length>1}
+$("bmx").onclick=closeBind;$("bm").onmousedown=function(e){if(e.target===$("bm"))closeBind()};
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!$("bm").hidden)closeBind()});
+$("badv").onclick=function(){$("badvbox").hidden=!$("badvbox").hidden;ui()};
+$("bone").onclick=function(){edB(function(x){x.to=[bcur];x.turbo=0;x.cont=false})};
+$("bresetall").onclick=function(){cfg.binds={};post();ui()};
+toggle($("badvbox"),"Map multiple buttons (up to 3)",{get:multiOn,set:function(v){multiFlag=v;if(!v)edB(function(x){x.to=x.to.slice(0,1)})}});
+toggle($("badvbox"),"Continuous trigger (press once to switch on, again to switch off)",{get:function(){return B().cont},set:function(v){edB(function(x){x.cont=v})}});
+slider($("badvbox"),"Turbo",{min:0,max:30,get:function(){return B().turbo},set:function(v){edB(function(x){x.turbo=v})},fmt:function(v){return v?v+" Hz":"Off"}});
+toggle($("bopts"),"Swap left stick and D-pad",{get:function(){return cfg.swapDpad},set:function(v){cfg.swapDpad=v}});
+toggle($("bopts"),"D-pad diagonal lock",{get:function(){return cfg.dpadLock},set:function(v){cfg.dpadLock=v}});
 
 /* ---- Speed ---- */
 RATES.forEach(function(v){var b=mk("button",null,v+" Hz");b.dataset.v=v;b.onclick=function(){
@@ -230,7 +282,7 @@ function checks(){var s=cfg.left,z=s.source==="off"?0:s.source==="standard"?8:s.
 
 /* ---- Profiles ---- */
 function msg(t){$("pmsg").textContent=t}
-function settingsOf(){return clone({left:cfg.left,right:cfg.right,lt:cfg.lt,rt:cfg.rt,pollHz:cfg.pollHz,delay:cfg.delay,remap:cfg.remap})}
+function settingsOf(){return clone({left:cfg.left,right:cfg.right,lt:cfg.lt,rt:cfg.rt,pollHz:cfg.pollHz,delay:cfg.delay,binds:cfg.binds,swapDpad:cfg.swapDpad,dpadLock:cfg.dpadLock})}
 var SC=[["up","Back + D-pad up"],["right","Back + D-pad right"],["down","Back + D-pad down"],["left","Back + D-pad left"]];
 toggle($("sc"),"Use controller shortcuts",{get:function(){return cfg.shortcuts.enabled},set:function(v){cfg.shortcuts.enabled=v}});
 SC.forEach(function(d){var r=mk("div","row"),id="sc_"+d[0],l=mk("label",null,d[1]),s=mk("select");l.htmlFor=id;s.id=id;r.appendChild(l);r.appendChild(s);r.appendChild(mk("span"));
@@ -266,7 +318,7 @@ function ui(){if(!cfg)return;var s=S();
  [].forEach.call($("rates").children,function(b){b.className=+b.dataset.v===cfg.pollHz?"on":""});
  items.forEach(function(it){it.u();it.el.style.display=(it.vis&&!it.vis(s))?"none":""});
  $("zoomb").className=zoom?"on":"";$("bypass").checked=cfg.bypass;$("src").value=cfg.source;
- [].forEach.call(rm.querySelectorAll("select"),function(e){e.value=cfg.remap[e._b]||e._b});
+ renderBinds();
  checks();buildMap();
  var c=$("cv"),g=c.getContext("2d"),W=c.width,z=zones(s);g.clearRect(0,0,W,W);g.strokeStyle=css("--line");g.lineWidth=2;g.strokeRect(2,2,W-4,W-4);
  g.beginPath();g.moveTo(2,W-2);g.lineTo(W-2,2);g.setLineDash([6,6]);g.stroke();g.setLineDash([]);

@@ -118,6 +118,7 @@ func (a *App) run() {
 	var lastBtn uint16
 	var sbL, sbR snapback
 	var dl delayLine
+	var fx fxState
 	for {
 		a.mu.Lock()
 		cfg := a.cfg
@@ -209,6 +210,7 @@ func (a *App) run() {
 				if name != "" && a.loadProfile(name) {
 					cfg = a.snapshot()
 					dl.reset()
+					fx.reset()
 				}
 				if pressed&btnRS != 0 {
 					a.toggleBypass()
@@ -226,7 +228,7 @@ func (a *App) run() {
 			pin := raw
 			pin.LX, pin.LY = sbL.filter(now, raw.LX-cfg.Left.CenterX, raw.LY-cfg.Left.CenterY, cfg.Left.Snapback)
 			pin.RX, pin.RY = sbR.filter(now, raw.RX-cfg.Right.CenterX, raw.RY-cfg.Right.CenterY, cfg.Right.Snapback)
-			out = process(&cfg, pin)
+			out = fx.apply(&cfg, now, raw, process(&cfg, pin))
 		}
 		out = dl.apply(now, out, cfg.Delay)
 		if first || out != lastSent { // an unchanged report needs no resend

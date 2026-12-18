@@ -50,13 +50,16 @@ type Delay struct {
 
 // Settings is everything a profile remembers.
 type Settings struct {
-	Left   Stick             `json:"left"`
-	Right  Stick             `json:"right"`
-	LT     Trig              `json:"lt"`
-	RT     Trig              `json:"rt"`
-	PollHz int               `json:"pollHz"`
-	Delay  Delay             `json:"delay"`
-	Remap  map[string]string `json:"remap"`
+	Left     Stick             `json:"left"`
+	Right    Stick             `json:"right"`
+	LT       Trig              `json:"lt"`
+	RT       Trig              `json:"rt"`
+	PollHz   int               `json:"pollHz"`
+	Delay    Delay             `json:"delay"`
+	Remap    map[string]string `json:"remap,omitempty"` // old format, converted into Binds on load
+	Binds    map[string]Bind   `json:"binds"`
+	SwapDpad bool              `json:"swapDpad"` // left stick and D-pad trade places
+	DpadLock bool              `json:"dpadLock"` // D-pad never reports diagonals
 }
 
 type Profile struct {
@@ -88,7 +91,7 @@ func defaultStick() Stick {
 
 func defaultSettings() Settings {
 	return Settings{Left: defaultStick(), Right: defaultStick(),
-		LT: Trig{0, 100}, RT: Trig{0, 100}, PollHz: 1000, Remap: map[string]string{}}
+		LT: Trig{0, 100}, RT: Trig{0, 100}, PollHz: 1000, Binds: map[string]Bind{}}
 }
 
 func defaultConfig() Config {
@@ -159,9 +162,7 @@ func (s *Settings) fix() {
 	default:
 		s.PollHz = 1000
 	}
-	if s.Remap == nil {
-		s.Remap = map[string]string{}
-	}
+	s.fixBinds()
 }
 
 func cleanName(n string) string {
@@ -310,43 +311,11 @@ func trigOut(t *Trig, v float64) float64 {
 	return clampF((v-dz)/(ou-dz), 0, 1)
 }
 
-const (
-	btnUp   = 0x0001
-	btnDown = 0x0002
-	btnLeft = 0x0004
-	btnRght = 0x0008
-	btnBack = 0x0020
-	btnRS   = 0x0080
-)
-
-var buttonBits = map[string]uint16{
-	"up": btnUp, "down": btnDown, "left": btnLeft, "right": btnRght,
-	"start": 0x0010, "back": btnBack, "ls": 0x0040, "rs": btnRS,
-	"lb": 0x0100, "rb": 0x0200, "a": 0x1000, "b": 0x2000, "x": 0x4000, "y": 0x8000,
-}
-
-func remapButtons(c *Config, in uint16) uint16 {
-	var out uint16
-	for name, bit := range buttonBits {
-		if in&bit == 0 {
-			continue
-		}
-		to, ok := c.Remap[name]
-		if !ok || to == name {
-			out |= bit
-		} else if b, ok := buttonBits[to]; ok {
-			out |= b
-		} // anything else (such as "none") drops the press
-	}
-	return out | in&0x0400 // guide passes through
-}
-
 // process applies the settings. The sticks must already be centred.
 func process(c *Config, in State) State {
 	o := in
 	o.LX, o.LY = stickOut(&c.Left, in.LX, in.LY)
 	o.RX, o.RY = stickOut(&c.Right, in.RX, in.RY)
 	o.LT, o.RT = trigOut(&c.LT, in.LT), trigOut(&c.RT, in.RT)
-	o.Buttons = remapButtons(c, in.Buttons)
 	return o
 }
