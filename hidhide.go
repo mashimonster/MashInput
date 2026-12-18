@@ -172,7 +172,9 @@ func hhHide(id string) error {
 	if _, err := hhRun(cli, "--app-reg", exe); err != nil {
 		return err
 	}
-	for _, p := range d.Paths {
+	paths := append([]string{}, d.Paths...)
+	paths = append(paths, hhExtraPaths(d.Paths)...)
+	for _, p := range paths {
 		if _, err := hhRun(cli, "--dev-hide", p); err != nil {
 			return err
 		}
@@ -186,10 +188,52 @@ func hhUnhide(id string) error {
 	if err != nil {
 		return err
 	}
-	for _, p := range d.Paths {
+	paths := append([]string{}, d.Paths...)
+	paths = append(paths, hhExtraPaths(d.Paths)...)
+	for _, p := range paths {
 		if _, err := hhRun(cli, "--dev-unhide", p); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// hhExtraPaths finds the USB child devices of the pad (the XInput part,
+// "...&MI_00\...", and "...&IG_xx\..." nodes) that HidHide's own list leaves
+// out. Games read XInput through these, so they have to be hidden too.
+func hhExtraPaths(have []string) []string {
+	seen := map[string]bool{}
+	for _, p := range have {
+		seen[strings.ToUpper(p)] = true
+	}
+	var out []string
+	done := map[string]bool{}
+	for _, p := range have {
+		u := strings.ToUpper(p)
+		if !strings.HasPrefix(u, `USB\VID_`) {
+			continue
+		}
+		parts := strings.Split(u, `\`)
+		if len(parts) < 2 || done[parts[1]] {
+			continue
+		}
+		done[parts[1]] = true
+		pat := `USB\` + parts[1] + `&*`
+		cmd := exec.Command("powershell", "-NoProfile", "-Command",
+			"Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -like '"+pat+"' } | ForEach-Object { $_.InstanceId }")
+		hideConsole(cmd)
+		b, err := cmd.Output()
+		if err != nil {
+			continue
+		}
+		for _, l := range strings.Split(string(b), "\n") {
+			l = strings.TrimSpace(l)
+			if l == "" || seen[strings.ToUpper(l)] {
+				continue
+			}
+			seen[strings.ToUpper(l)] = true
+			out = append(out, l)
+		}
+	}
+	return out
 }
