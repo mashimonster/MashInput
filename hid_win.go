@@ -321,6 +321,7 @@ func (d *hidDev) run(path, name string) {
 			hid.mu.Unlock()
 			break
 		}
+		rawSeq.Add(1)
 		hid.mu.Lock()
 		d.parse(buf[:n], &snap)
 		hid.snap = HidSnap{Btn: cloneB(snap.Btn), Val: cloneV(snap.Val), Rng: snap.Rng}
@@ -357,6 +358,8 @@ var curPath string
 
 // hidEnsure makes sure the chosen pad is open and being read. It returns true once reports flow.
 func hidEnsure(device string) bool {
+	winmmWanted.Store(true)
+	winmmStart()
 	if cur != nil && cur.stop {
 		cur.close()
 		cur = nil
@@ -372,11 +375,11 @@ func hidEnsure(device string) bool {
 		lastTry = time.Now()
 		p := pickDevice(device)
 		if p == "" {
-			return false
+			return hidHave()
 		}
 		d := openDev(p)
 		if d == nil {
-			return false
+			return hidHave()
 		}
 		di, _ := describe(p)
 		cur, curPath = d, p
@@ -388,7 +391,14 @@ func hidEnsure(device string) bool {
 	return ok
 }
 
+func hidHave() bool {
+	hid.mu.Lock()
+	defer hid.mu.Unlock()
+	return hid.have
+}
+
 func hidClose() {
+	winmmWanted.Store(false)
 	if cur != nil {
 		cur.close()
 		cur = nil
