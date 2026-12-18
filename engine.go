@@ -10,7 +10,6 @@ type State struct {
 	LX, LY, RX, RY float64
 	LT, RT         float64
 	Buttons        uint16
-	Extra          uint16 // extra buttons from a raw HID pad (not used yet)
 }
 
 type Stick struct {
@@ -77,7 +76,6 @@ type Shortcuts struct {
 type Config struct {
 	Settings
 	Bypass    bool      `json:"bypass"`
-	Input     InputCfg  `json:"input"`
 	Learn     LearnCfg  `json:"learn"`
 	Source    int       `json:"source"` // -1 auto, else XInput slot 0..3
 	Shortcuts Shortcuts `json:"shortcuts"`
@@ -95,7 +93,7 @@ func defaultSettings() Settings {
 }
 
 func defaultConfig() Config {
-	return Config{Settings: defaultSettings(), Source: -1, Input: InputCfg{Mode: "xinput", Map: map[string]HidSrc{}}, Profiles: []Profile{}}
+	return Config{Settings: defaultSettings(), Source: -1, Profiles: []Profile{}}
 }
 
 func clampF(v, lo, hi float64) float64 { return math.Max(lo, math.Min(hi, v)) }
@@ -177,7 +175,6 @@ func cleanName(n string) string {
 
 func (c *Config) fix() {
 	c.Settings.fix()
-	c.Input.fix()
 	if c.Source < -1 || c.Source > 3 {
 		c.Source = -1
 	}

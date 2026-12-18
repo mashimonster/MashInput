@@ -72,11 +72,10 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 #upd{margin:8px 0;padding:8px 12px;border:2px solid var(--acc);display:flex;gap:12px;align-items:center}#upd[hidden],#upd button[hidden]{display:none}
 .col{display:flex;flex-direction:column;gap:26px;min-width:0}
 .hint{color:var(--mut)}
-.ltab{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:6px 22px}.ltab div{display:flex;gap:8px;align-items:center}.ltab span{flex:1}.ltab span.v{color:var(--mut);font-size:13px;flex:none;min-width:120px}.ltab .set{color:var(--out)}
 </style></head><body>
 <div class="shell"><div id="edge"></div>
 <nav aria-label="Menus"><div class="brand">Mashi</div><div class="sub">Input</div>
-<button class="nv on" data-p="dead">Deadzones</button><button class="nv" data-p="trig">Triggers</button><button class="nv" data-p="learn">Learn</button><button class="nv" data-p="ctrl">Controller</button><button class="nv" data-p="speed">Speed</button><button class="nv" data-p="hide">Hide pad</button><button class="nv" data-p="prof">Profiles</button>
+<button class="nv on" data-p="dead">Deadzones</button><button class="nv" data-p="trig">Triggers</button><button class="nv" data-p="learn">Learn</button><button class="nv" data-p="speed">Speed</button><button class="nv" data-p="hide">Hide pad</button><button class="nv" data-p="prof">Profiles</button>
 <div class="foot"><div class="tag">@mashigoat</div><span class="chip" id="cIn">Controller</span><span class="chip" id="cOut">Virtual pad</span>
 <label><input type="checkbox" id="bypass"> Bypass (send untouched)</label><button id="themeb">Light mode</button><button id="autob">Auto-hide menu: off</button><button id="updchk">Check for updates</button><button id="quit">Quit</button></div></nav>
 <div class="body"><div class="top"><svg class="bird" viewBox="0 0 120 50" aria-hidden="true"><path d="M60 6C55 17 40 20 3 21c27 4 43 8 51 13l-3 13c5-4 13-4 18 0l-3-13c8-5 24-9 51-13C80 20 65 17 60 6Z"/></svg><h1 id="ptitle">Deadzones</h1></div><div id="upd" hidden><span id="updt"></span> <button id="updb">Update now</button></div><div id="err" role="alert"></div>
@@ -113,18 +112,6 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 <div class="seg"><button id="hhref">Refresh</button></div>
 <p class="note">After hiding, unplug and replug the pad (or restart your PC) and close Rocket League first. MashInput has to stay in the same place on disk, because HidHide remembers its path. To get your pad back for other apps, press Show.</p>
 <p class="note">Untested on real hardware: if MashInput stops seeing the pad after hiding, press Show and tell me.</p></section></div>
-<div class="page" id="p-ctrl"><section style="grid-column:1/-1"><h2>Input source</h2>
-<div class="seg" id="imode"></div>
-<p class="note">XInput is the normal mode and only sees the standard Xbox buttons. Raw HID reads your GameSir in DInput mode and sees every button, including paddles and extra buttons. In raw HID mode you teach MashInput each control once with the Learn buttons below.</p>
-<div id="hidbox"><div class="row"><label for="hdev">Controller</label><select id="hdev"></select><button id="hrefresh">Refresh</button></div>
-<p class="note" id="hstat">Not checked yet.</p>
-<div class="read" style="flex-wrap:wrap;gap:6px 18px;margin:6px 0"><span>Pressed: <b id="hpress">nothing</b></span></div>
-<div class="read" style="flex-wrap:wrap;gap:6px 18px;margin:0 0 6px" id="haxes"></div></div></section>
-<section style="grid-column:1/-1" id="learnsec"><h2>Learn controls</h2>
-<div class="seg"><button id="lall">Learn all missing</button><button id="lclr">Clear everything</button></div>
-<p class="note" id="lmsg">Pick a control, press Learn, keep the pad still for a second, then press or move that control.</p>
-<div id="ltab" class="ltab"></div>
-<p class="note">Hide the physical pad from games in the Hide pad menu, or the game will see both the real pad and MashInput's virtual one. This mode is new and untested on every pad, so tell me what you see if something is off.</p></section></div>
 <div class="page" id="p-speed">
 <section><h2>Polling rate</h2><div class="hz"><span id="hz">0</span> Hz</div>
 <div class="read" style="margin:8px 0"><span>Pad reports <b id="pz">0</b>/s</span></div>
@@ -255,40 +242,6 @@ function hhLoad(){fetch("/api/hh").then(function(r){return r.json()}).then(funct
   r.appendChild(n);r.appendChild(b);l.appendChild(r)})}).catch(function(){})}
 $("hhref").onclick=hhLoad;
 document.querySelectorAll('.nv[data-p=hide]').forEach(function(b){b.addEventListener("click",hhLoad)});
-
-/* ---- Controller (input source) ---- */
-var CT=[["lxr","Left stick: push right"],["lyu","Left stick: push up"],["rxr","Right stick: push right"],["ryu","Right stick: push up"],["lt","Left trigger"],["rt","Right trigger"],
- ["a","A"],["b","B"],["x","X"],["y","Y"],["lb","LB"],["rb","RB"],["ls","Left stick click (L3)"],["rs","Right stick click (R3)"],["back","Back / View"],["start","Start / Menu"],
- ["up","D-pad up"],["down","D-pad down"],["left","D-pad left"],["right","D-pad right"]];
-function srcLabel(s){var pg=s.key>>>16,u=s.key&65535,n;if(pg===9)n="Button "+u;else if(pg===1)n=({48:"X axis",49:"Y axis",50:"Z axis",51:"Rx axis",52:"Ry axis",53:"Rz axis",54:"Slider",55:"Dial",56:"Wheel",57:"D-pad hat"})[u]||("usage "+u);else n="page "+pg.toString(16)+" usage "+u.toString(16);
- return s.k==="axis"?n+(s.dir<0?" (-)":" (+)"):s.k==="hat"?"D-pad hat "+s.hat:n}
-segs($("imode"),[["xinput","XInput (normal)"],["hid","Raw HID (DInput mode)"]],function(){return cfg.input.mode},function(v){cfg.input.mode=v});
-var learnQ=[],learnCur="",lsig="",devsOk=false;
-function learn(c){learnCur=c;fetch("/api/hid/learn?c="+c,{method:"POST",headers:{"X-MashInput":"1"}}).then(function(r){if(!r.ok){learnQ=[];learnCur="";lsig="";$("lmsg").textContent="Cannot learn yet: switch to Raw HID mode and make sure the pad shows up above."}})}
-function nextQ(){if(learnQ.length)learn(learnQ.shift());else learnCur=""}
-$("lall").onclick=function(){learnQ=CT.slice(0,20).map(function(c){return c[0]}).filter(function(c){return !(cfg.input.map&&cfg.input.map[c])});nextQ()};
-$("lclr").onclick=function(){if(confirm("Forget every learned control?"))fetch("/api/hid/clear?c=all",{method:"POST",headers:{"X-MashInput":"1"}})};
-$("hrefresh").onclick=function(){loadDevs()};
-$("hdev").onchange=function(){cfg.input.device=this.value;post()};
-function loadDevs(){fetch("/api/hid/devices").then(function(r){return r.json()}).then(function(l){var s=$("hdev");s.innerHTML="";var a=mk("option",null,"Automatic (GameSir first)");a.value="";s.appendChild(a);
- l.forEach(function(d){var o=mk("option",null,d.name+" ("+d.vid.toString(16)+":"+d.pid.toString(16)+")");o.value=d.path;s.appendChild(o)});s.value=cfg.input.device||""})}
-function renderCtrl(){var m=cfg.input.map||{},sig=JSON.stringify(m)+learnCur;if(sig===lsig)return;lsig=sig;var h=$("ltab");h.innerHTML="";
- CT.forEach(function(c){var d=mk("div"),l=mk("span",null,c[1]),v=mk("span",m[c[0]]?"v set":"v",m[c[0]]?srcLabel(m[c[0]]):"not set"),b=mk("button",null,learnCur===c[0]?"Learning...":"Learn"),x=mk("button",null,"Clear");
-  b.onclick=function(){learnQ=[];learn(c[0])};x.onclick=function(){fetch("/api/hid/clear?c="+c[0],{method:"POST",headers:{"X-MashInput":"1"}})};x.disabled=!m[c[0]];d.appendChild(l);d.appendChild(v);d.appendChild(b);d.appendChild(x);h.appendChild(d)})}
-setInterval(function(){if(!cfg||!$("p-ctrl").classList.contains("show"))return;
- $("hidbox").style.display=cfg.input.mode==="hid"?"":"none";$("learnsec").style.display=cfg.input.mode==="hid"?"":"none";
- if(cfg.input.mode!=="hid"){devsOk=false;return}
- if(!devsOk){devsOk=true;loadDevs()}
- fetch("/api/hid/status").then(function(r){return r.json()}).then(function(s){
-  $("hstat").textContent=s.open?"Reading: "+s.name+" - "+s.info+" - "+s.reports+" reports received"+(s.lastErr?" - "+s.lastErr:""):"No pad is open yet. Put the pad in DInput mode, then press Refresh."+(s.info?" ("+s.info+")":"");
-  $("hpress").textContent=s.pressed.length?s.pressed.join(", "):"nothing";
-  var a=$("haxes");a.innerHTML="";s.axes.forEach(function(x){a.appendChild(mk("span",null,x.n+" "+x.v.toFixed(2)))});
-  var m=$("lmsg"),nm=(CT.filter(function(c){return c[0]===s.learning})[0]||[0,s.learning])[1];
-  if(s.learning&&s.lstate==="rest"&&learnCur)m.textContent="Keep the pad still... ("+nm+")";
-  else if(s.learning&&s.lstate==="waiting"&&learnCur)m.textContent="Now press or move: "+nm;
-  else if(s.learning&&s.lstate==="done"&&learnCur){m.textContent=nm+": "+s.result;learnCur="";lsig="";if(learnQ.length)setTimeout(function(){if(learnQ.length)learn(learnQ.shift())},500)}
-  else if(s.learning&&s.lstate==="timeout"&&learnCur){m.textContent=nm+": nothing detected, try again";learnQ=[];learnCur="";lsig=""}
-  renderCtrl()}).catch(function(){})},250);
 
 /* ---- Speed ---- */
 RATES.forEach(function(v){var b=mk("button",null,v+" Hz");b.dataset.v=v;b.onclick=function(){
