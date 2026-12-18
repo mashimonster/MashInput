@@ -69,6 +69,7 @@ func trustedURL(s string) bool {
 
 func checkUpdate() {
 	if version == "dev" {
+		setUpd(Update{Current: version, Err: "Dev build: updates are off (use the exe from Releases)"})
 		return
 	}
 	c := &http.Client{Timeout: 15 * time.Second}
@@ -205,6 +206,17 @@ func applyUpdate() error {
 
 func updateRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/update", func(w http.ResponseWriter, r *http.Request) {
+		updMu.Lock()
+		u := updInfo
+		updMu.Unlock()
+		json.NewEncoder(w).Encode(u)
+	})
+	mux.HandleFunc("/api/update/check", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.Header.Get("X-MashInput") != "1" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		checkUpdate()
 		updMu.Lock()
 		u := updInfo
 		updMu.Unlock()

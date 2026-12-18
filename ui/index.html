@@ -73,9 +73,9 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 </style></head><body>
 <div class="shell"><div id="edge"></div>
 <nav aria-label="Menus"><div class="brand">Mashi</div><div class="sub">Input</div>
-<button class="nv on" data-p="dead">Deadzones</button><button class="nv" data-p="tweak">Stick tweaks</button><button class="nv" data-p="trig">Triggers</button><button class="nv" data-p="curve">Curves</button><button class="nv" data-p="bind">Bindings</button><button class="nv" data-p="speed">Speed</button><button class="nv" data-p="prof">Profiles</button>
+<button class="nv on" data-p="dead">Deadzones</button><button class="nv" data-p="trig">Triggers</button><button class="nv" data-p="curve">Curves</button><button class="nv" data-p="bind">Bindings</button><button class="nv" data-p="speed">Speed</button><button class="nv" data-p="prof">Profiles</button>
 <div class="foot"><div class="tag">@mashigoat</div><span class="chip" id="cIn">Controller</span><span class="chip" id="cOut">Virtual pad</span>
-<label><input type="checkbox" id="bypass"> Bypass (send untouched)</label><button id="themeb">Light mode</button><button id="autob">Auto-hide menu: off</button><button id="quit">Quit</button></div></nav>
+<label><input type="checkbox" id="bypass"> Bypass (send untouched)</label><button id="themeb">Light mode</button><button id="autob">Auto-hide menu: off</button><button id="updchk">Check for updates</button><button id="quit">Quit</button></div></nav>
 <div class="body"><div class="top"><svg class="bird" viewBox="0 0 120 50" aria-hidden="true"><path d="M60 6C55 17 40 20 3 21c27 4 43 8 51 13l-3 13c5-4 13-4 18 0l-3-13c8-5 24-9 51-13C80 20 65 17 60 6Z"/></svg><h1 id="ptitle">Deadzones</h1></div><div id="upd" hidden><span id="updt"></span> <button id="updb">Update now</button></div><div id="err" role="alert"></div>
 
 <div class="page show" id="p-dead">
@@ -87,9 +87,9 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 <div id="shapes"></div>
 <div class="seg"><button id="zoomb">Zoom 3x</button><button id="copyb">Copy to other stick</button><button id="resetb">Reset stick</button></div></section>
 <section><h2>Deadzone</h2><div id="sl"></div></section>
+<section><h2>Stick tweaks</h2><div id="tw"></div></section>
 </div>
 
-<div class="page" id="p-tweak"><section><h2>Stick tweaks</h2><div class="seg sticktabs"></div><div id="tw"></div></section></div>
 
 <div class="page" id="p-trig"><section><h2>Trigger deadzones</h2><div id="tr"></div><p class="note">Gray is the raw pull, green is what the game gets. Start is where output begins, end is where it reaches full.</p></section></div>
 
@@ -302,6 +302,7 @@ function poll(){fetch("/api/live").then(function(r){return r.json()}).then(funct
  }).catch(function(){}).then(function(){setTimeout(poll,16)})}
 $("src").onchange=function(e){cfg.source=+e.target.value;post()};
 $("bypass").onchange=function(e){cfg.bypass=e.target.checked;post()};
+$("updchk").onclick=function(){var b=this,o=b.textContent;b.textContent="Checking...";b.disabled=true;fetch("/api/update/check",{method:"POST",headers:{"X-MashInput":"1"}}).then(function(r){return r.json()}).then(function(u){var m=u.err?u.err:u.newer?"Update found: "+u.latest:"Up to date ("+u.current+")";b.textContent=m;if(u.newer)chkUpd();setTimeout(function(){b.textContent=o;b.disabled=false},3500)}).catch(function(){b.textContent="Check failed";setTimeout(function(){b.textContent=o;b.disabled=false},3500)})};
 function chkUpd(){fetch("/api/update").then(function(r){return r.json()}).then(function(u){var b=$("upd");if(u.newer){$("updt").textContent="MashInput "+u.latest+" is available (you have "+u.current+").";b.hidden=false}}).catch(function(){})}
 chkUpd();setInterval(chkUpd,600000);
 $("updb").onclick=function(){var b=this;b.disabled=true;$("updt").textContent="Updating...";fetch("/api/update/apply",{method:"POST",headers:{"X-MashInput":"1"}}).then(function(r){if(!r.ok)return r.text().then(function(m){throw new Error(m)});document.body.innerHTML="<p style='padding:30px'>Updated. MashInput is restarting in a new window, you can close this one.</p>"}).catch(function(e){$("updt").textContent="Update failed: "+e.message;b.disabled=false})};
