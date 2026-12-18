@@ -1,5 +1,5 @@
 @echo off
-rem Usage: release.bat v1.0.1   (commits, tags and pushes; GitHub builds the release)
+rem Usage: release.bat v1.0.1   (pushes your changes and tags the version; GitHub builds the release)
 if "%1"=="" (echo Usage: release.bat v1.0.1 & exit /b 1)
 git add -A
 git commit -m "Release %1"
