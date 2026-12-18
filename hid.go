@@ -368,6 +368,8 @@ type HidStatus struct {
 	Result   string    `json:"result"`
 	Info     string    `json:"info"`
 	Reports  uint32    `json:"reports"`
+	Changes  uint32    `json:"changes"`
+	Dump     string    `json:"dump"`
 	LastErr  string    `json:"lastErr"`
 	Pressed  []string  `json:"pressed"`
 	Axes     []HidAxis `json:"axes"`
@@ -381,7 +383,7 @@ type HidAxis struct {
 func hidStatus() HidStatus {
 	hid.mu.Lock()
 	defer hid.mu.Unlock()
-	st := HidStatus{Open: hid.have, Name: hid.name, Info: hid.info, Reports: hidSeq.Load(), LastErr: hid.lastErr, Pressed: []string{}, Axes: []HidAxis{}}
+	st := HidStatus{Open: hid.have, Name: hid.name, Info: hid.info, Reports: hidSeq.Load(), Changes: rawChanges, Dump: rawDump, LastErr: hid.lastErr, Pressed: []string{}, Axes: []HidAxis{}}
 	if hid.lrn != nil {
 		if (hid.lrn.State == "rest" || hid.lrn.State == "waiting") && hid.lrn.found == nil {
 			if el := time.Since(hid.lrn.started); el > learnRest && hid.lrn.State == "rest" {

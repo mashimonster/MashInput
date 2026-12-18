@@ -27,3 +27,6 @@ func hideConsole(*exec.Cmd) {}
 func hidList() []HidInfo    { return nil }
 func hidEnsure(string) bool { return false }
 func hidClose()             {}
+
+var rawChanges uint32
+var rawDump string

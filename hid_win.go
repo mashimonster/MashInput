@@ -310,6 +310,7 @@ func (d *hidDev) run(path, name string) {
 			}
 		}
 	}()
+	var prev []byte
 	for !d.stop {
 		var n uint32
 		if err := syscall.ReadFile(d.h, buf, &n, nil); err != nil || n == 0 {
@@ -323,6 +324,11 @@ func (d *hidDev) run(path, name string) {
 		}
 		rawSeq.Add(1)
 		hid.mu.Lock()
+		if string(buf[:n]) != string(prev) {
+			rawChanges++
+			prev = append(prev[:0], buf[:n]...)
+		}
+		rawDump = fmt.Sprintf("% X", buf[:n])
 		d.parse(buf[:n], &snap)
 		hid.snap = HidSnap{Btn: cloneB(snap.Btn), Val: cloneV(snap.Val), Rng: snap.Rng}
 		hid.have, hid.name, hid.path = true, name, path
@@ -352,6 +358,9 @@ func cloneV(m map[uint32]int32) map[uint32]int32 {
 	}
 	return o
 }
+
+var rawChanges uint32
+var rawDump string
 
 var lastTry time.Time
 var curPath string
