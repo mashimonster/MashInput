@@ -341,6 +341,22 @@ func main() {
 		save(a.cfg)
 		a.mu.Unlock()
 	})
+	mux.HandleFunc("/api/hh", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(hhInfo())
+	})
+	hhAct := func(f func(string) error) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPost || r.Header.Get("X-MashInput") != "1" {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			if err := f(r.URL.Query().Get("id")); err != nil {
+				http.Error(w, err.Error(), http.StatusBadGateway)
+			}
+		}
+	}
+	mux.HandleFunc("/api/hh/hide", hhAct(hhHide))
+	mux.HandleFunc("/api/hh/unhide", hhAct(hhUnhide))
 	updateRoutes(mux)
 	go updateLoop()
 	mux.HandleFunc("/api/quit", func(w http.ResponseWriter, r *http.Request) {

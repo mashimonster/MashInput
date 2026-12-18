@@ -244,3 +244,7 @@ func readPad(p *syscall.LazyProc, slot int) (State, uint32, bool) {
 		LT: float64(x.LT) / 255, RT: float64(x.RT) / 255, Buttons: x.Buttons,
 	}, x.Packet, true
 }
+
+func hideConsole(c *exec.Cmd) {
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+}

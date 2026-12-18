@@ -237,3 +237,12 @@ func TestLearning(t *testing.T) {
 		t.Errorf("apply reach: %v", s.Outer)
 	}
 }
+
+func TestParseGaming(t *testing.T) {
+	js := `[{"friendlyName":"GameSir Tarantula Pro","devices":[{"deviceInstancePath":"HID\\VID_3537&PID_1010\\7&1&0&0000","baseContainerDeviceInstancePath":"USB\\VID_3537&PID_1010\\ABC","xusbDeviceInstancePath":"USB\\VID_3537&PID_1010&IG_00\\X","present":true}]},
+	{"friendlyName":"Old pad","devices":[{"deviceInstancePath":"HID\\X","present":false}]}]`
+	d := parseGaming(js)
+	if len(d) != 1 || len(d[0].Paths) != 3 || !d[0].Guess || d[0].ID != d[0].Paths[0] {
+		t.Errorf("parse: %+v", d)
+	}
+}

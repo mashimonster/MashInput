@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"os/exec"
 	"sync/atomic"
 )
 
@@ -20,3 +21,5 @@ func newOutput() (*vigemPad, error)              { return nil, errors.New("Windo
 func readPad(*xiProc, int) (State, uint32, bool) { return State{}, 0, false }
 func (p *vigemPad) Send(State) error             { return nil }
 func (p *vigemPad) Close()                       {}
+
+func hideConsole(*exec.Cmd) {}
