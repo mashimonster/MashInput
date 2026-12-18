@@ -1,5 +1,11 @@
 name: release
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version tag, e.g. v1.0.3"
+        required: true
+        default: "v1.0.3"
   push:
     tags: ["v*"]
 permissions:
@@ -7,6 +13,8 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      VER: ${{ github.event.inputs.version || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -16,10 +24,12 @@ jobs:
         shell: bash
         run: |
           go test ./...
-          go build -trimpath -ldflags "-H windowsgui -s -w -X main.version=${GITHUB_REF_NAME}" -o MashInput.exe .
+          go build -trimpath -ldflags "-H windowsgui -s -w -X main.version=${VER}" -o MashInput.exe .
           sha256sum MashInput.exe | cut -d' ' -f1 > MashInput.exe.sha256
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.VER }}
+          target_commitish: ${{ github.sha }}
           files: |
             MashInput.exe
             MashInput.exe.sha256
