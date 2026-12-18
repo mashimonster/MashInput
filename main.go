@@ -118,118 +118,73 @@ func (a *App) run() {
 	var lastBtn uint16
 	var sbL, sbR snapback
 	var dl delayLine
-	var fx fxState
 	for {
 		a.mu.Lock()
 		cfg := a.cfg
 		a.mu.Unlock()
 
-		hidMode := cfg.Input.Mode == "hid"
-		if !hidMode {
-			hidClose()
-		}
-		if xi == nil && !hidMode {
+		if xi == nil {
 			a.set(func(l *Live) { l.Err = "XInput is not available on this PC" })
 			time.Sleep(time.Second)
 			continue
 		}
-		var raw State
-		var pkt uint32
-		if hidMode {
-			if !hidEnsure(cfg.Input.Device) {
-				if pad != nil {
-					pad.Close()
-					pad = nil
-					a.set(func(l *Live) { l.Virtual = false })
+		own := int(ownSlot.Load())
+		if time.Since(scanAt) >= 250*time.Millisecond {
+			scanAt = time.Now()
+			var sl [4]SlotInfo
+			for i := 0; i < 4; i++ {
+				st, pk, ok := readPad(xi, i)
+				sl[i] = SlotInfo{Present: ok, Own: pad != nil && i == own, Active: ok && pk != lastPk[i], LX: st.LX, LY: st.LY}
+				lastPk[i] = pk
+			}
+			a.set(func(l *Live) { l.Slots = sl })
+		}
+		if cfg.Source >= 0 && slot >= 0 && slot != cfg.Source {
+			slot = -1 // the person picked another source
+		}
+		if slot < 0 {
+			// Choose the real controller BEFORE our own virtual pad exists, so we
+			// can never mistake our own pad for the controller.
+			if pad != nil {
+				pad.Close()
+				pad = nil
+				a.set(func(l *Live) { l.Virtual = false })
+			}
+			for i := 0; i < 4; i++ {
+				if cfg.Source >= 0 && i != cfg.Source {
+					continue
 				}
-				a.set(func(l *Live) {
-					l.Connected, l.Slot = false, -1
-					l.Err = "No HID game controller found. Put the pad in DInput mode and pick it in the Controller menu."
-				})
+				if _, _, ok := readPad(xi, i); ok {
+					slot = i
+					break
+				}
+			}
+			if slot < 0 {
+				a.set(func(l *Live) { l.Connected = false; l.Slot = -1 })
 				time.Sleep(250 * time.Millisecond)
 				continue
 			}
-			if pad == nil {
-				p, err := newOutput()
-				a.set(func(l *Live) {
-					l.Virtual = err == nil
-					if err != nil {
-						l.Err = err.Error()
-					}
-				})
+		}
+		if pad == nil {
+			p, err := newOutput()
+			a.set(func(l *Live) {
+				l.Virtual = err == nil
 				if err != nil {
-					time.Sleep(time.Second)
-					continue
+					l.Err = err.Error()
 				}
-				pad = p
-				first = true
+			})
+			if err != nil {
+				time.Sleep(time.Second)
+				continue
 			}
+			pad = p
+			first = true
+		}
+		raw, pkt, ok := readPad(xi, slot)
+		if !ok {
 			slot = -1
-			if !hidWith(func(s *HidSnap) { raw = hidState(cfg.Input.Map, s) }) {
-				time.Sleep(50 * time.Millisecond)
-				continue
-			}
-			pkt = hidSeq.Load()
-		} else {
-			own := int(ownSlot.Load())
-			if time.Since(scanAt) >= 250*time.Millisecond {
-				scanAt = time.Now()
-				var sl [4]SlotInfo
-				for i := 0; i < 4; i++ {
-					st, pk, ok := readPad(xi, i)
-					sl[i] = SlotInfo{Present: ok, Own: pad != nil && i == own, Active: ok && pk != lastPk[i], LX: st.LX, LY: st.LY}
-					lastPk[i] = pk
-				}
-				a.set(func(l *Live) { l.Slots = sl })
-			}
-			if cfg.Source >= 0 && slot >= 0 && slot != cfg.Source {
-				slot = -1 // the person picked another source
-			}
-			if slot < 0 {
-				// Choose the real controller BEFORE our own virtual pad exists, so we
-				// can never mistake our own pad for the controller.
-				if pad != nil {
-					pad.Close()
-					pad = nil
-					a.set(func(l *Live) { l.Virtual = false })
-				}
-				for i := 0; i < 4; i++ {
-					if cfg.Source >= 0 && i != cfg.Source {
-						continue
-					}
-					if _, _, ok := readPad(xi, i); ok {
-						slot = i
-						break
-					}
-				}
-				if slot < 0 {
-					a.set(func(l *Live) { l.Connected = false; l.Slot = -1 })
-					time.Sleep(250 * time.Millisecond)
-					continue
-				}
-			}
-			if pad == nil {
-				p, err := newOutput()
-				a.set(func(l *Live) {
-					l.Virtual = err == nil
-					if err != nil {
-						l.Err = err.Error()
-					}
-				})
-				if err != nil {
-					time.Sleep(time.Second)
-					continue
-				}
-				pad = p
-				first = true
-			}
-			var ok bool
-			raw, pkt, ok = readPad(xi, slot)
-			if !ok {
-				slot = -1
-				a.set(func(l *Live) { l.Connected = false })
-				continue
-			}
+			a.set(func(l *Live) { l.Connected = false })
+			continue
 		}
 		if pkt != lastPkt {
 			pkts++
@@ -254,7 +209,6 @@ func (a *App) run() {
 				if name != "" && a.loadProfile(name) {
 					cfg = a.snapshot()
 					dl.reset()
-					fx.reset()
 				}
 				if pressed&btnRS != 0 {
 					a.toggleBypass()
@@ -272,7 +226,7 @@ func (a *App) run() {
 			pin := raw
 			pin.LX, pin.LY = sbL.filter(now, raw.LX-cfg.Left.CenterX, raw.LY-cfg.Left.CenterY, cfg.Left.Snapback)
 			pin.RX, pin.RY = sbR.filter(now, raw.RX-cfg.Right.CenterX, raw.RY-cfg.Right.CenterY, cfg.Right.Snapback)
-			out = fx.apply(&cfg, now, raw, process(&cfg, pin))
+			out = process(&cfg, pin)
 		}
 		out = dl.apply(now, out, cfg.Delay)
 		if first || out != lastSent { // an unchanged report needs no resend
@@ -345,9 +299,8 @@ func main() {
 				http.Error(w, "bad json", http.StatusBadRequest)
 				return
 			}
-			a.mu.Lock()
-			c.Input.Map = a.cfg.Input.Map // learned controls only change through the learn buttons
 			c.fix()
+			a.mu.Lock()
 			a.cfg = c
 			a.mu.Unlock()
 			save(c)
@@ -356,46 +309,6 @@ func main() {
 		c := a.cfg
 		a.mu.Unlock()
 		json.NewEncoder(w).Encode(c)
-	})
-	hid.onDone = func(control string, src HidSrc) {
-		a.mu.Lock()
-		if a.cfg.Input.Map == nil {
-			a.cfg.Input.Map = map[string]HidSrc{}
-		}
-		a.cfg.Input.Map[control] = src
-		a.live.Rev++
-		save(a.cfg)
-		a.mu.Unlock()
-	}
-	mux.HandleFunc("/api/hid/devices", func(w http.ResponseWriter, r *http.Request) {
-		l := hidList()
-		if l == nil {
-			l = []HidInfo{}
-		}
-		json.NewEncoder(w).Encode(l)
-	})
-	mux.HandleFunc("/api/hid/status", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(hidStatus())
-	})
-	mux.HandleFunc("/api/hid/learn", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.Header.Get("X-MashInput") != "1" || !hidStartLearn(r.URL.Query().Get("c")) {
-			http.Error(w, "cannot learn right now (is the pad open in HID mode?)", http.StatusBadRequest)
-		}
-	})
-	mux.HandleFunc("/api/hid/clear", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.Header.Get("X-MashInput") != "1" {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		a.mu.Lock()
-		if c := r.URL.Query().Get("c"); c == "all" {
-			a.cfg.Input.Map = map[string]HidSrc{}
-		} else {
-			delete(a.cfg.Input.Map, c)
-		}
-		a.live.Rev++
-		save(a.cfg)
-		a.mu.Unlock()
 	})
 	updateRoutes(mux)
 	go updateLoop()
