@@ -71,10 +71,11 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 @media(max-width:700px){.shell{flex-direction:column}nav{width:auto;height:auto;position:static;flex-direction:row;flex-wrap:wrap}.foot{margin:0;flex-direction:row;align-items:center}h1{font-size:40px}.row{grid-template-columns:120px 1fr 52px}}
 #upd{margin:8px 0;padding:8px 12px;border:2px solid var(--acc);display:flex;gap:12px;align-items:center}#upd[hidden],#upd button[hidden]{display:none}
 .col{display:flex;flex-direction:column;gap:26px;min-width:0}
+.hint{color:var(--mut)}
 </style></head><body>
 <div class="shell"><div id="edge"></div>
 <nav aria-label="Menus"><div class="brand">Mashi</div><div class="sub">Input</div>
-<button class="nv on" data-p="dead">Deadzones</button><button class="nv" data-p="trig">Triggers</button><button class="nv" data-p="speed">Speed</button><button class="nv" data-p="prof">Profiles</button>
+<button class="nv on" data-p="dead">Deadzones</button><button class="nv" data-p="trig">Triggers</button><button class="nv" data-p="learn">Learn</button><button class="nv" data-p="speed">Speed</button><button class="nv" data-p="prof">Profiles</button>
 <div class="foot"><div class="tag">@mashigoat</div><span class="chip" id="cIn">Controller</span><span class="chip" id="cOut">Virtual pad</span>
 <label><input type="checkbox" id="bypass"> Bypass (send untouched)</label><button id="themeb">Light mode</button><button id="autob">Auto-hide menu: off</button><button id="updchk">Check for updates</button><button id="quit">Quit</button></div></nav>
 <div class="body"><div class="top"><svg class="bird" viewBox="0 0 120 50" aria-hidden="true"><path d="M60 6C55 17 40 20 3 21c27 4 43 8 51 13l-3 13c5-4 13-4 18 0l-3-13c8-5 24-9 51-13C80 20 65 17 60 6Z"/></svg><h1 id="ptitle">Deadzones</h1></div><div id="upd" hidden><span id="updt"></span> <button id="updb">Update now</button></div><div id="err" role="alert"></div>
@@ -99,6 +100,12 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 
 <div class="page" id="p-trig"><section><h2>Trigger deadzones</h2><div id="tr"></div><p class="note">Gray is the raw pull, green is what the game gets. Start is where output begins, end is where it reaches full.</p></section></div>
 
+<div class="page" id="p-learn"><section style="grid-column:1/-1"><h2>Learn from my play</h2>
+<div id="lt"></div>
+<p class="note">While recording, MashInput keeps small running numbers about each stick: where it rests, how far you really push, how far off straight your straight pushes are, and how often it bounces back after release. It never stores a recording of your play. These numbers are saved on this PC only.</p>
+<p class="note"><b>Apply live</b> uses what it learned while you play: it corrects the stick centre, adds a straight-line snap that matches your habit, and turns on the snapback filter if your stick bounces a lot. This changes what the game receives, so it is at your own risk online. If anything feels wrong, switch it off.</p>
+<div class="seg"><button id="lapply">Apply suggestions to my settings</button><button id="lreset">Reset learning</button></div></section>
+<section><h2>Left stick</h2><div id="ll"></div></section><section><h2>Right stick</h2><div id="lr"></div></section></div>
 <div class="page" id="p-speed">
 <section><h2>Polling rate</h2><div class="hz"><span id="hz">0</span> Hz</div>
 <div class="read" style="margin:8px 0"><span>Pad reports <b id="pz">0</b>/s</span></div>
@@ -205,6 +212,20 @@ segs($("shapes"),[["circle","Circle"],["cross","Cross"],["square","Square"]],fun
 $("zoomb").onclick=function(){zoom=!zoom;ui()};
 $("copyb").onclick=function(){var o=cur==="left"?"right":"left",c=clone(S());c.cx=cfg[o].cx;c.cy=cfg[o].cy;cfg[o]=c;post();ui()};
 $("resetb").onclick=function(){var s=clone(DEF);s.cx=S().cx;s.cy=S().cy;cfg[cur]=s;post();ui()};
+
+/* ---- Learn ---- */
+toggle($("lt"),"Record my play",{get:function(){return cfg.learn.record},set:function(v){cfg.learn.record=v}});
+toggle($("lt"),"Apply live (uses what it learned while you play)",{get:function(){return cfg.learn.assist},set:function(v){cfg.learn.assist=v;if(v)cfg.learn.record=true}});
+function lrow(h,k,v,ok){var r=mk("div","row");r.appendChild(mk("label",null,k));r.appendChild(mk("span",ok?"":"hint",v));h.appendChild(r)}
+function lfill(h,g){h.innerHTML="";var f=function(n){return (n>=0?"+":"")+n.toFixed(1)+"%"};
+ lrow(h,"Resting point",g.haveCenter?"x "+f(g.cx)+", y "+f(g.cy):"learning... ("+g.restN+" / 200 rest samples)",g.haveCenter);
+ lrow(h,"Real reach",g.haveReach?Math.round(g.reach)+"% of full push":"learning... ("+g.pushes+" / 20 pushes)",g.haveReach);
+ lrow(h,"Straight-line habit",g.haveSnap?"about "+g.snap+"° off straight":"learning...",g.haveSnap);
+ lrow(h,"Bounce after release",g.haveBounce?Math.round(g.bounce*100)+"% of releases"+(g.snapback?" (snapback filter suggested)":""):"learning... ("+g.pushes+" / 20 pushes)",g.haveBounce)}
+setInterval(function(){if(!cfg||!$("p-learn").classList.contains("show"))return;
+ fetch("/api/learn").then(function(r){return r.json()}).then(function(s){lfill($("ll"),s.left);lfill($("lr"),s.right)}).catch(function(){})},1000);
+$("lapply").onclick=function(){if(confirm("Write the learned centre, reach, straight-line snap and snapback into both sticks' settings?"))fetch("/api/learn/apply",{method:"POST",headers:{"X-MashInput":"1"}})};
+$("lreset").onclick=function(){if(confirm("Forget everything learned so far?"))fetch("/api/learn/reset",{method:"POST",headers:{"X-MashInput":"1"}})};
 
 /* ---- Speed ---- */
 RATES.forEach(function(v){var b=mk("button",null,v+" Hz");b.dataset.v=v;b.onclick=function(){

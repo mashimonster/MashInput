@@ -76,6 +76,7 @@ type Shortcuts struct {
 type Config struct {
 	Settings
 	Bypass    bool      `json:"bypass"`
+	Learn     LearnCfg  `json:"learn"`
 	Source    int       `json:"source"` // -1 auto, else XInput slot 0..3
 	Shortcuts Shortcuts `json:"shortcuts"`
 	Profiles  []Profile `json:"profiles"`

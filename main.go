@@ -224,6 +224,14 @@ func (a *App) run() {
 			out = raw
 		} else {
 			pin := raw
+			if cfg.Learn.Record {
+				learner.feed(now, raw.LX, raw.LY, raw.RX, raw.RY)
+			}
+			if cfg.Learn.Assist {
+				gl, gr := learner.cached(now)
+				assistStick(&cfg.Left, gl)
+				assistStick(&cfg.Right, gr)
+			}
 			pin.LX, pin.LY = sbL.filter(now, raw.LX-cfg.Left.CenterX, raw.LY-cfg.Left.CenterY, cfg.Left.Snapback)
 			pin.RX, pin.RY = sbR.filter(now, raw.RX-cfg.Right.CenterX, raw.RY-cfg.Right.CenterY, cfg.Right.Snapback)
 			out = process(&cfg, pin)
@@ -269,6 +277,7 @@ func main() {
 		openBrowser("http://" + addr)
 		return
 	}
+	learner.load()
 	a := &App{cfg: load()}
 	a.live.Slot = -1
 	go a.run()
@@ -309,6 +318,28 @@ func main() {
 		c := a.cfg
 		a.mu.Unlock()
 		json.NewEncoder(w).Encode(c)
+	})
+	mux.HandleFunc("/api/learn", func(w http.ResponseWriter, r *http.Request) {
+		l, rr := learner.suggestions()
+		json.NewEncoder(w).Encode(map[string]Suggest{"left": l, "right": rr})
+	})
+	mux.HandleFunc("/api/learn/reset", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.Header.Get("X-MashInput") == "1" {
+			learner.reset()
+		}
+	})
+	mux.HandleFunc("/api/learn/apply", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.Header.Get("X-MashInput") != "1" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		gl, gr := learner.suggestions()
+		a.mu.Lock()
+		applySuggestion(&a.cfg.Left, gl)
+		applySuggestion(&a.cfg.Right, gr)
+		a.live.Rev++
+		save(a.cfg)
+		a.mu.Unlock()
 	})
 	updateRoutes(mux)
 	go updateLoop()
