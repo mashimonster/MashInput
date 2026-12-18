@@ -69,7 +69,7 @@ body.auto nav{position:fixed;left:0;top:0;transform:translateX(-102%);transition
 body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:transform .25s ease-out}
 @media (prefers-reduced-motion:reduce){body.auto nav,body.auto nav.open{transition:none}}
 @media(max-width:700px){.shell{flex-direction:column}nav{width:auto;height:auto;position:static;flex-direction:row;flex-wrap:wrap}.foot{margin:0;flex-direction:row;align-items:center}h1{font-size:40px}.row{grid-template-columns:120px 1fr 52px}}
-#upd{margin:8px 0;padding:8px 12px;border:2px solid var(--acc);display:flex;gap:12px;align-items:center}#upd[hidden]{display:none}
+#upd{margin:8px 0;padding:8px 12px;border:2px solid var(--acc);display:flex;gap:12px;align-items:center}#upd[hidden],#upd button[hidden]{display:none}
 .bsec svg{width:100%;max-width:900px;display:block;margin:0 auto}
 #pad2 .body{fill:var(--well);stroke:var(--line);stroke-width:3}#pad2 .dot{fill:var(--raw)}#pad2 .ln{stroke:var(--raw);stroke-width:1.5;fill:none;opacity:.8}
 #pad2 .part{fill:none;stroke:var(--line);stroke-width:3}
@@ -357,7 +357,7 @@ $("bypass").onchange=function(e){cfg.bypass=e.target.checked;post()};
 $("updchk").onclick=function(){var b=this,o=b.textContent;b.textContent="Checking...";b.disabled=true;fetch("/api/update/check",{method:"POST",headers:{"X-MashInput":"1"}}).then(function(r){return r.json()}).then(function(u){var m=u.err?u.err:u.newer?"Update found: "+u.latest:"Up to date ("+u.current+")";b.textContent=m;if(u.newer)chkUpd();setTimeout(function(){b.textContent=o;b.disabled=false},3500)}).catch(function(){b.textContent="Check failed";setTimeout(function(){b.textContent=o;b.disabled=false},3500)})};
 function chkUpd(){fetch("/api/update").then(function(r){return r.json()}).then(function(u){var b=$("upd");if(u.newer){$("updt").textContent="MashInput "+u.latest+" is available (you have "+u.current+").";b.hidden=false}}).catch(function(){})}
 chkUpd();setInterval(chkUpd,600000);
-$("updb").onclick=function(){var b=this;b.disabled=true;$("updt").textContent="Updating...";fetch("/api/update/apply",{method:"POST",headers:{"X-MashInput":"1"}}).then(function(r){if(!r.ok)return r.text().then(function(m){throw new Error(m)});document.body.innerHTML="<p style='padding:30px'>Updated. MashInput is restarting in a new window, you can close this one.</p>"}).catch(function(e){$("updt").textContent="Update failed: "+e.message;b.disabled=false})};
+$("updb").onclick=function(){var b=this;b.hidden=true;$("updt").textContent="Updating... MashInput will restart in a new window.";fetch("/api/update/apply",{method:"POST",headers:{"X-MashInput":"1"}}).then(function(r){if(!r.ok)return r.text().then(function(m){throw new Error(m)});document.body.innerHTML="<p style='padding:30px'>Updated. MashInput is restarting in a new window, you can close this one.</p>";setTimeout(function(){window.close()},400)}).catch(function(e){$("updt").textContent="Update failed: "+e.message;b.hidden=false})};
 $("quit").onclick=function(){fetch("/api/quit",{method:"POST",headers:{"X-MashInput":"1"}});document.body.innerHTML="<p style='padding:30px'>MashInput has stopped. You can close this window.</p>"};
 function sto(k,v){try{localStorage.setItem(k,v)}catch(e){}}function ld(k){try{return localStorage.getItem(k)}catch(e){return null}}
 var theme=ld("mi-theme")==="light"?"light":"dark",auto=ld("mi-auto")==="1",nav=document.querySelector("nav"),ct=null;
