@@ -116,6 +116,8 @@ func (a *App) run() {
 	var lastSent State
 	first := true
 	var lastBtn uint16
+	var stallUntil time.Time // while this is in the future the deadzones are raised
+	var lastJump uint16
 	var sbL, sbR snapback
 	var dl delayLine
 	for {
@@ -263,22 +265,31 @@ func (a *App) run() {
 		} else {
 			lastBtn = raw.Buttons
 		}
+		if cfg.Stall.Enabled { // a jump press starts the short window with raised deadzones
+			if bit := buttonBits[cfg.Stall.button()]; raw.Buttons&bit != 0 && lastJump&bit == 0 {
+				stallUntil = now.Add(time.Duration(cfg.Stall.ms()) * time.Millisecond)
+			}
+			lastJump = raw.Buttons
+		}
 		var out State
 		if cfg.Bypass {
 			out = raw
 		} else {
 			pin := raw
-			if cfg.Learn.Record {
-				learner.feed(now, raw.LX, raw.LY, raw.RX, raw.RY)
-			}
-			if cfg.Learn.Assist {
-				gl, gr := learner.cached(now)
-				assistStick(&cfg.Left, gl)
-				assistStick(&cfg.Right, gr)
-			}
 			pin.LX, pin.LY = sbL.filter(now, raw.LX-cfg.Left.CenterX, raw.LY-cfg.Left.CenterY, cfg.Left.Snapback)
 			pin.RX, pin.RY = sbR.filter(now, raw.RX-cfg.Right.CenterX, raw.RY-cfg.Right.CenterY, cfg.Right.Snapback)
-			out = process(&cfg, pin)
+			if cfg.Stall.Enabled && now.Before(stallUntil) {
+				sc := cfg
+				if cfg.Stall.Left {
+					stallStick(&sc.Left, cfg.Stall.extra())
+				}
+				if cfg.Stall.Right {
+					stallStick(&sc.Right, cfg.Stall.extra())
+				}
+				out = process(&sc, pin)
+			} else {
+				out = process(&cfg, pin)
+			}
 		}
 		out = dl.apply(now, out, cfg.Delay)
 		if first || out != lastSent { // an unchanged report needs no resend
@@ -321,7 +332,6 @@ func main() {
 		openBrowser("http://" + addr)
 		return
 	}
-	learner.load()
 	a := &App{cfg: load()}
 	a.live.Slot = -1
 	go a.run()
@@ -363,28 +373,6 @@ func main() {
 		c := a.cfg
 		a.mu.Unlock()
 		json.NewEncoder(w).Encode(c)
-	})
-	mux.HandleFunc("/api/learn", func(w http.ResponseWriter, r *http.Request) {
-		l, rr := learner.suggestions()
-		json.NewEncoder(w).Encode(map[string]Suggest{"left": l, "right": rr})
-	})
-	mux.HandleFunc("/api/learn/reset", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && r.Header.Get("X-MashInput") == "1" {
-			learner.reset()
-		}
-	})
-	mux.HandleFunc("/api/learn/apply", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.Header.Get("X-MashInput") != "1" {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		gl, gr := learner.suggestions()
-		a.mu.Lock()
-		applySuggestion(&a.cfg.Left, gl)
-		applySuggestion(&a.cfg.Right, gr)
-		a.live.Rev++
-		save(a.cfg)
-		a.mu.Unlock()
 	})
 	mux.HandleFunc("/api/hh", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(hhInfo())

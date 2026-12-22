@@ -191,50 +191,33 @@ func TestVersionNewer(t *testing.T) {
 	}
 }
 
-func TestLearning(t *testing.T) {
-	var st stickStats
-	now := time.Now()
-	step := func(x, y float64) { now = now.Add(time.Millisecond); st.feed(now, x, y) }
-	// resting 3% right of centre for a while
-	for i := 0; i < 600; i++ {
-		step(0.03, -0.01)
-	}
-	// 60 pushes to the right, slightly off axis (about 4 degrees), peak about 0.9, each followed by a bounce to the left
-	for p := 0; p < 60; p++ {
-		for i := 0; i < 30; i++ {
-			step(0.9*math.Min(1, float64(i)/10), 0.9*0.07*math.Min(1, float64(i)/10))
-		}
-		for i := 0; i < 5; i++ {
-			step(0.05, 0)
-		}
-		for i := 0; i < 20; i++ { // bounce
-			step(-0.3, 0)
-		}
-		for i := 0; i < 200; i++ {
-			step(0.03, -0.01)
-		}
-	}
-	g := st.suggest()
-	if !g.HaveCenter || math.Abs(g.CenterX-3) > 0.5 || math.Abs(g.CenterY+1) > 0.5 {
-		t.Errorf("centre: %+v", g)
-	}
-	if !g.HaveReach || math.Abs(g.Reach-90) > 2 {
-		t.Errorf("reach: %+v", g)
-	}
-	if !g.HaveSnap || g.Snap < 4 || g.Snap > 6 {
-		t.Errorf("snap: %+v", g)
-	}
-	if !g.HaveBounce || !g.Snapback || g.BounceRate < 0.9 {
-		t.Errorf("bounce: %+v", g)
-	}
+func TestStall(t *testing.T) {
 	s := defaultStick()
-	assistStick(&s, g)
-	if s.CenterX < 0.025 || !s.Snapback || s.Snap < 4 {
-		t.Errorf("assist overlay: %+v", s)
+	s.Inner = 10
+	x, _ := stickOut(&s, 0.20, 0) // a small wobble is outside the normal deadzone
+	if x <= 0 {
+		t.Fatalf("normal deadzone should let 20%% through, got %v", x)
 	}
-	applySuggestion(&s, g)
-	if s.Outer < 88 || s.Outer > 92 {
-		t.Errorf("apply reach: %v", s.Outer)
+	b := s
+	stallStick(&b, 15)
+	if x, _ = stickOut(&b, 0.20, 0); x != 0 {
+		t.Fatalf("raised deadzone (25%%) should block 20%%, got %v", x)
+	}
+	if x, _ = stickOut(&b, 1, 0); x < 0.99 {
+		t.Fatalf("a full push must still reach full output, got %v", x)
+	}
+	if s.Inner != 10 {
+		t.Fatal("the original settings must not change")
+	}
+	o := defaultStick()
+	o.Source, o.Adv, o.Outer = "off", true, 100
+	stallStick(&o, 15)
+	if o.Source != "custom" || o.Inner != 15 || o.Adv {
+		t.Fatalf("off source: %+v", o)
+	}
+	z := Stall{}
+	if z.button() != "a" || z.extra() != 15 || z.ms() != 150 {
+		t.Fatal("empty stall settings should fall back to defaults")
 	}
 }
 

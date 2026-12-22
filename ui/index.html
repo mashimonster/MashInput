@@ -76,7 +76,7 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 </style></head><body>
 <div class="shell"><div id="edge"></div>
 <nav aria-label="Menus"><div class="brand">Symput</div>
-<button class="nv on" data-p="dead">Deadzones</button><button class="nv" data-p="trig">Triggers</button><button class="nv" data-p="learn">Learn</button><button class="nv" data-p="ctrl">Controller</button><button class="nv" data-p="speed">Speed</button><button class="nv" data-p="hide">Hide pad</button><button class="nv" data-p="prof">Profiles</button>
+<button class="nv on" data-p="dead">Deadzones</button><button class="nv" data-p="trig">Triggers</button><button class="nv" data-p="ctrl">Controller</button><button class="nv" data-p="speed">Speed</button><button class="nv" data-p="hide">Hide pad</button><button class="nv" data-p="prof">Profiles</button>
 <div class="foot"><div class="tag">@mashigoat</div><span class="chip" id="cIn">Controller</span><span class="chip" id="cOut">Virtual pad</span>
 <label><input type="checkbox" id="bypass"> Bypass (send untouched)</label><button id="themeb">Light mode</button><button id="autob">Auto-hide menu: off</button><button id="updchk">Check for updates</button><button id="quit">Quit</button></div></nav>
 <div class="body"><div class="top"><i class="bird" aria-hidden="true"></i><h1 id="ptitle">Deadzones</h1></div><div id="upd" hidden><span id="updt"></span> <button id="updb">Update now</button></div><div id="err" role="alert"></div>
@@ -95,18 +95,13 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 <section><h2>Response curve</h2><div id="curves"></div>
 <canvas id="cv" class="big" width="400" height="400"></canvas><p class="note">Shows the curve on its own, from the end of the deadzone to max output (left to right), so the deadzone does not change its shape.</p></section>
 <section id="cps"><h2>Custom curve</h2><div id="cpts"></div><p class="note">These three points only apply when Custom is selected.</p></section>
+<section><h2>Stall assist</h2><div id="st"></div></section>
 </div>
 </div>
 
 
 <div class="page" id="p-trig"><section><h2>Trigger deadzones</h2><div id="tr"></div><p class="note">Gray is the raw pull, green is what the game gets. Start is where output begins, end is where it reaches full.</p></section></div>
 
-<div class="page" id="p-learn"><section style="grid-column:1/-1"><h2>Learn from my play</h2>
-<div id="lt"></div>
-<p class="note">While recording, Symput keeps small running numbers about each stick: where it rests, how far you really push, how far off straight your straight pushes are, and how often it bounces back after release. It never stores a recording of your play. These numbers are saved on this PC only.</p>
-<p class="note"><b>Apply live</b> uses what it learned while you play: it corrects the stick centre, adds a straight-line snap that matches your habit, and turns on the snapback filter if your stick bounces a lot. This changes what the game receives, so it is at your own risk online. If anything feels wrong, switch it off.</p>
-<div class="seg"><button id="lapply">Apply suggestions to my settings</button><button id="lreset">Reset learning</button></div></section>
-<section><h2>Left stick</h2><div id="ll"></div></section><section><h2>Right stick</h2><div id="lr"></div></section></div>
 <div class="page" id="p-hide"><section style="grid-column:1/-1"><h2>Hide my real controller</h2>
 <p class="note" style="margin:0 0 8px">Games see two players when they see both your real pad and Symput's virtual one. HidHide fixes that: it hides the real pad from everything except Symput. Choose your pad below and press Hide.</p>
 <div id="hhmsg" class="note"></div><div id="hhlist"></div>
@@ -212,6 +207,17 @@ note(tw,"Let go of the stick, then press Calibrate center. It treats where the s
 slider(tw,"Center offset, left and right",{min:-30,max:30,step:.1,get:function(){return S().cx*100},set:function(v){S().cx=v/100},fmt:function(v){return v.toFixed(1)+"%"}});
 slider(tw,"Center offset, up and down",{min:-30,max:30,step:.1,get:function(){return S().cy*100},set:function(v){S().cy=v/100},fmt:function(v){return v.toFixed(1)+"%"}});
 
+/* ---- Stall assist ---- */
+var st=$("st");
+toggle(st,"Raise the deadzone when I jump",{get:function(){return cfg.stall.enabled},set:function(v){cfg.stall.enabled=v}});
+note(st,"For a split second after you press jump, the deadzone on the sticks below goes up, so tiny stick movements cannot spoil a stall. Your normal deadzone stays as it is the rest of the time.");
+head(st,"Jump button",function(){return cfg.stall.enabled});
+segs(st,[["a","A / Cross"],["b","B / Circle"],["x","X / Square"],["y","Y / Triangle"],["lb","LB / L1"],["rb","RB / R1"]],function(){return cfg.stall.btn},function(v){cfg.stall.btn=v},function(){return cfg.stall.enabled});
+slider(st,"Extra deadzone",{min:1,max:40,get:function(){return cfg.stall.extra},set:function(v){cfg.stall.extra=v},fmt:function(v){return "+"+Math.round(v)+"%"},vis:function(){return cfg.stall.enabled}});
+slider(st,"How long it lasts",{min:20,max:500,step:10,get:function(){return cfg.stall.ms},set:function(v){cfg.stall.ms=v},fmt:function(v){return v+" ms"},vis:function(){return cfg.stall.enabled}});
+toggle(st,"Left stick",{get:function(){return cfg.stall.left},set:function(v){cfg.stall.left=v},vis:function(){return cfg.stall.enabled}});
+toggle(st,"Right stick",{get:function(){return cfg.stall.right},set:function(v){cfg.stall.right=v},vis:function(){return cfg.stall.enabled}});
+
 /* ---- Triggers ---- */
 var trRows=$("tr");
 function mkTrig(k,name){["inner","outer"].forEach(function(f){slider(trRows,name+(f==="inner"?" start":" end"),{get:function(){return cfg[k][f]},
@@ -231,20 +237,6 @@ segs($("shapes"),[["circle","Circle"],["cross","Cross"],["square","Square"]],fun
 $("zoomb").onclick=function(){zoom=!zoom;ui()};
 $("copyb").onclick=function(){var o=cur==="left"?"right":"left",c=clone(S());c.cx=cfg[o].cx;c.cy=cfg[o].cy;cfg[o]=c;post();ui()};
 $("resetb").onclick=function(){var s=clone(DEF);s.cx=S().cx;s.cy=S().cy;cfg[cur]=s;post();ui()};
-
-/* ---- Learn ---- */
-toggle($("lt"),"Record my play",{get:function(){return cfg.learn.record},set:function(v){cfg.learn.record=v}});
-toggle($("lt"),"Apply live (uses what it learned while you play)",{get:function(){return cfg.learn.assist},set:function(v){cfg.learn.assist=v;if(v)cfg.learn.record=true}});
-function lrow(h,k,v,ok){var r=mk("div","row");r.appendChild(mk("label",null,k));r.appendChild(mk("span",ok?"":"hint",v));h.appendChild(r)}
-function lfill(h,g){h.innerHTML="";var f=function(n){return (n>=0?"+":"")+n.toFixed(1)+"%"};
- lrow(h,"Resting point",g.haveCenter?"x "+f(g.cx)+", y "+f(g.cy):"learning... ("+g.restN+" / 200 rest samples)",g.haveCenter);
- lrow(h,"Real reach",g.haveReach?Math.round(g.reach)+"% of full push":"learning... ("+g.pushes+" / 20 pushes)",g.haveReach);
- lrow(h,"Straight-line habit",g.haveSnap?"about "+g.snap+"° off straight":"learning...",g.haveSnap);
- lrow(h,"Bounce after release",g.haveBounce?Math.round(g.bounce*100)+"% of releases"+(g.snapback?" (snapback filter suggested)":""):"learning... ("+g.pushes+" / 20 pushes)",g.haveBounce)}
-setInterval(function(){if(!cfg||!$("p-learn").classList.contains("show"))return;
- fetch("/api/learn").then(function(r){return r.json()}).then(function(s){lfill($("ll"),s.left);lfill($("lr"),s.right)}).catch(function(){})},1000);
-$("lapply").onclick=function(){if(confirm("Write the learned centre, reach, straight-line snap and snapback into both sticks' settings?"))fetch("/api/learn/apply",{method:"POST",headers:{"X-MashInput":"1"}})};
-$("lreset").onclick=function(){if(confirm("Forget everything learned so far?"))fetch("/api/learn/reset",{method:"POST",headers:{"X-MashInput":"1"}})};
 
 /* ---- Hide pad ---- */
 function hhLoad(){fetch("/api/hh").then(function(r){return r.json()}).then(function(i){var m=$("hhmsg"),l=$("hhlist");l.innerHTML="";
@@ -308,7 +300,7 @@ function checks(){var s=cfg.left,z=s.source==="off"?0:s.source==="standard"?8:s.
 
 /* ---- Profiles ---- */
 function msg(t){$("pmsg").textContent=t}
-function settingsOf(){return clone({left:cfg.left,right:cfg.right,lt:cfg.lt,rt:cfg.rt,pollHz:cfg.pollHz,delay:cfg.delay,remap:cfg.remap})}
+function settingsOf(){return clone({left:cfg.left,right:cfg.right,lt:cfg.lt,rt:cfg.rt,pollHz:cfg.pollHz,delay:cfg.delay,stall:cfg.stall,remap:cfg.remap})}
 var SC=[["up","Back + D-pad up"],["right","Back + D-pad right"],["down","Back + D-pad down"],["left","Back + D-pad left"]];
 toggle($("sc"),"Use controller shortcuts",{get:function(){return cfg.shortcuts.enabled},set:function(v){cfg.shortcuts.enabled=v}});
 SC.forEach(function(d){var r=mk("div","row"),id="sc_"+d[0],l=mk("label",null,d[1]),s=mk("select");l.htmlFor=id;s.id=id;r.appendChild(l);r.appendChild(s);r.appendChild(mk("span"));

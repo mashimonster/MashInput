@@ -57,7 +57,61 @@ type Settings struct {
 	RT     Trig              `json:"rt"`
 	PollHz int               `json:"pollHz"`
 	Delay  Delay             `json:"delay"`
+	Stall  Stall             `json:"stall"`
 	Remap  map[string]string `json:"remap"`
+}
+
+// Stall raises the stick deadzones for a split second after the jump button is
+// pressed, so small stick wobble cannot spoil a stall while the normal deadzone stays low.
+type Stall struct {
+	Enabled bool    `json:"enabled"`
+	Btn     string  `json:"btn"`   // the jump button: a, b, x, y, lb or rb
+	Extra   float64 `json:"extra"` // percentage points added to the deadzone
+	Ms      int     `json:"ms"`    // how long the raised deadzone lasts
+	Left    bool    `json:"left"`
+	Right   bool    `json:"right"`
+}
+
+func (s *Stall) button() string {
+	switch s.Btn {
+	case "b", "x", "y", "lb", "rb":
+		return s.Btn
+	}
+	return "a"
+}
+
+func (s *Stall) extra() float64 {
+	if s.Extra < 1 {
+		return 15
+	}
+	return math.Min(s.Extra, 40)
+}
+
+func (s *Stall) ms() int {
+	if s.Ms < 20 {
+		return 150
+	}
+	return min(s.Ms, 1000)
+}
+
+// stallStick raises the deadzone of a copy of the stick settings.
+func stallStick(s *Stick, extra float64) {
+	dz := s.Inner
+	switch s.Source {
+	case "off":
+		dz = 0
+		s.Adv = false
+	case "standard":
+		dz = 8
+		s.Adv = false
+	}
+	s.Source = "custom"
+	top := math.Max(s.Outer-1, 0)
+	s.Inner = math.Min(dz+extra, math.Min(top, 90))
+	if s.Adv {
+		s.DzX = math.Min(s.DzX+extra, math.Min(top, 90))
+		s.DzY = math.Min(s.DzY+extra, math.Min(top, 90))
+	}
 }
 
 type Profile struct {
@@ -78,7 +132,6 @@ type Config struct {
 	Settings
 	Bypass    bool      `json:"bypass"`
 	Input     InputCfg  `json:"input"`
-	Learn     LearnCfg  `json:"learn"`
 	Source    int       `json:"source"` // -1 auto, else XInput slot 0..3
 	Shortcuts Shortcuts `json:"shortcuts"`
 	Profiles  []Profile `json:"profiles"`
@@ -91,7 +144,8 @@ func defaultStick() Stick {
 
 func defaultSettings() Settings {
 	return Settings{Left: defaultStick(), Right: defaultStick(),
-		LT: Trig{0, 100}, RT: Trig{0, 100}, PollHz: 1000, Remap: map[string]string{}}
+		LT: Trig{0, 100}, RT: Trig{0, 100}, PollHz: 1000, Remap: map[string]string{},
+		Stall: Stall{Btn: "a", Extra: 15, Ms: 150, Left: true, Right: true}}
 }
 
 func defaultConfig() Config {
