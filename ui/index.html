@@ -115,7 +115,7 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 <p class="note">Untested on real hardware: if MashInput stops seeing the pad after hiding, press Show and tell me.</p></section></div>
 <div class="page" id="p-ctrl"><section style="grid-column:1/-1"><h2>Input source</h2>
 <div class="seg" id="imode"></div>
-<p class="note">XInput is the normal mode and only sees the standard Xbox buttons. Raw HID reads your GameSir in DInput mode and sees every button, including paddles and extra buttons. In raw HID mode you teach MashInput each control once with the Learn buttons below.</p>
+<p class="note">XInput is the normal mode and only sees the standard Xbox buttons. PlayStation / raw HID reads a DualSense or DualShock 4 directly over USB, with the layout built in, so there is nothing to learn. Other pads in this mode need each control taught once with the Learn buttons below.</p>
 <div id="hidbox"><div class="row"><label for="hdev">Controller</label><select id="hdev"></select><button id="hrefresh">Refresh</button></div>
 <p class="note" id="hstat">Not checked yet.</p>
 <div class="read" style="flex-wrap:wrap;gap:6px 18px;margin:6px 0"><span>Pressed: <b id="hpress">nothing</b></span></div>
@@ -262,7 +262,7 @@ var CT=[["lxr","Left stick: push right"],["lyu","Left stick: push up"],["rxr","R
  ["up","D-pad up"],["down","D-pad down"],["left","D-pad left"],["right","D-pad right"]];
 function srcLabel(s){var pg=s.key>>>16,u=s.key&65535,n;if(pg===9)n="Button "+u;else if(pg===1)n=({48:"X axis",49:"Y axis",50:"Z axis",51:"Rx axis",52:"Ry axis",53:"Rz axis",54:"Slider",55:"Dial",56:"Wheel",57:"D-pad hat"})[u]||("usage "+u);else n="page "+pg.toString(16)+" usage "+u.toString(16);
  return s.k==="axis"?n+(s.dir<0?" (-)":" (+)"):s.k==="hat"?"D-pad hat "+s.hat:n}
-segs($("imode"),[["xinput","XInput (normal)"],["hid","Raw HID (DInput mode)"]],function(){return cfg.input.mode},function(v){cfg.input.mode=v});
+segs($("imode"),[["xinput","XInput (normal)"],["hid","PlayStation / raw HID"]],function(){return cfg.input.mode},function(v){cfg.input.mode=v});
 var learnQ=[],learnCur="",lsig="",devsOk=false;
 function learn(c){learnCur=c;fetch("/api/hid/learn?c="+c,{method:"POST",headers:{"X-MashInput":"1"}}).then(function(r){if(!r.ok){learnQ=[];learnCur="";lsig="";$("lmsg").textContent="Cannot learn yet: switch to Raw HID mode and make sure the pad shows up above."}})}
 function nextQ(){if(learnQ.length)learn(learnQ.shift());else learnCur=""}
@@ -280,7 +280,7 @@ setInterval(function(){if(!cfg||!$("p-ctrl").classList.contains("show"))return;
  if(cfg.input.mode!=="hid"){devsOk=false;return}
  if(!devsOk){devsOk=true;loadDevs()}
  fetch("/api/hid/status").then(function(r){return r.json()}).then(function(s){
-  $("hstat").textContent=s.open?"Reading: "+s.name+" - "+s.info+" - "+s.reports+" reports received, "+s.changes+" with different data. Last report bytes: "+(s.dump||"none")+(s.lastErr?" - "+s.lastErr:""):"No pad is open yet. Put the pad in DInput mode, then press Refresh."+(s.info?" ("+s.info+")":"");
+  $("hstat").textContent=s.open?"Reading: "+s.name+" - "+s.info+" - "+s.reports+" reports received, "+s.changes+" with different data. Last report bytes: "+(s.dump||"none")+(s.builtin?" - PlayStation pad: layout is built in, nothing to learn":"")+(s.lastErr?" - "+s.lastErr:""):"No pad is open yet. Put the pad in DInput mode, then press Refresh."+(s.info?" ("+s.info+")":"");
   $("hpress").textContent=s.pressed.length?s.pressed.join(", "):"nothing";
   var a=$("haxes");a.innerHTML="";s.axes.forEach(function(x){a.appendChild(mk("span",null,x.n+" "+x.v.toFixed(2)))});
   var m=$("lmsg"),nm=(CT.filter(function(c){return c[0]===s.learning})[0]||[0,s.learning])[1];

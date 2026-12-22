@@ -294,3 +294,34 @@ func TestHidLearnAndState(t *testing.T) {
 		t.Error("idle hat must press nothing")
 	}
 }
+
+func TestDualSense(t *testing.T) {
+	ds5 := make([]byte, 64)
+	ds5[0], ds5[1], ds5[2], ds5[3], ds5[4] = 1, 255, 0, 128, 128
+	ds5[5], ds5[6] = 255, 0
+	ds5[8] = 0x28 | 0x80 // cross + triangle, D-pad released
+	ds5[9] = 0x01 | 0x20 // L1 + Options
+	s := dsState(ds5, 5)
+	if s.LX < 0.99 || s.LY < 0.99 || s.LT != 1 || s.RT != 0 {
+		t.Fatalf("DualSense sticks or triggers wrong: %+v", s)
+	}
+	if s.Buttons != buttonBits["a"]|buttonBits["y"]|buttonBits["lb"]|buttonBits["start"] {
+		t.Fatalf("DualSense buttons wrong: %#x", s.Buttons)
+	}
+	ds5[8] = 0x22 // cross + D-pad right
+	if s = dsState(ds5, 5); s.Buttons&btnRght == 0 || s.Buttons&btnUp != 0 {
+		t.Fatalf("D-pad hat wrong: %#x", s.Buttons)
+	}
+	ds4 := make([]byte, 64)
+	ds4[0], ds4[1], ds4[2], ds4[3], ds4[4] = 1, 0, 255, 128, 128
+	ds4[5] = 0x48 // circle, hat released
+	ds4[6] = 0x80 // R3
+	ds4[8], ds4[9] = 0, 255
+	s = dsState(ds4, 4)
+	if s.LX > -0.99 || s.LY > -0.99 || s.RT != 1 || s.Buttons != buttonBits["b"]|buttonBits["rs"] {
+		t.Fatalf("DualShock 4 wrong: %+v", s)
+	}
+	if dsState([]byte{2, 0}, 5) != (State{}) || dsKind(0x054C, 0x0CE6) != 5 || dsKind(0x3537, 0x10FF) != 0 {
+		t.Fatal("kind or short report handling wrong")
+	}
+}

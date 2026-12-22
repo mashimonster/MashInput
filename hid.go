@@ -14,6 +14,8 @@ import (
 // about the layout is assumed: each control is learned by pressing it.
 
 type HidSnap struct {
+	DS  int    // 5 = DualSense, 4 = DualShock 4: Raw holds the whole report and the layout is built in
+	Raw []byte // newest raw report, only kept for the built-in pads
 	Btn map[uint32]bool
 	Val map[uint32]int32
 	Rng map[uint32][2]int32
@@ -126,6 +128,9 @@ func hidPressed(s *HidSnap, src HidSrc) bool {
 
 // hidState turns a snapshot into the same State XInput would give.
 func hidState(m map[string]HidSrc, s *HidSnap) State {
+	if s.DS != 0 {
+		return dsState(s.Raw, s.DS)
+	}
 	var o State
 	st := func(n string) float64 {
 		if src, ok := m[n]; ok && src.K == "axis" {
@@ -369,6 +374,7 @@ type HidStatus struct {
 	LState   string    `json:"lstate"`
 	Result   string    `json:"result"`
 	Info     string    `json:"info"`
+	Builtin  bool      `json:"builtin"`
 	Reports  uint32    `json:"reports"`
 	Changes  uint32    `json:"changes"`
 	Dump     string    `json:"dump"`
@@ -385,7 +391,7 @@ type HidAxis struct {
 func hidStatus() HidStatus {
 	hid.mu.Lock()
 	defer hid.mu.Unlock()
-	st := HidStatus{Open: hid.have, Name: hid.name, Info: hid.info, Reports: hidSeq.Load(), Changes: rawChanges, Dump: rawDump, LastErr: hid.lastErr, Pressed: []string{}, Axes: []HidAxis{}}
+	st := HidStatus{Open: hid.have, Name: hid.name, Info: hid.info, Builtin: hid.snap.DS != 0, Reports: hidSeq.Load(), Changes: rawChanges, Dump: rawDump, LastErr: hid.lastErr, Pressed: []string{}, Axes: []HidAxis{}}
 	if hid.lrn != nil {
 		if (hid.lrn.State == "rest" || hid.lrn.State == "waiting") && hid.lrn.found == nil {
 			if el := time.Since(hid.lrn.started); el > learnRest && hid.lrn.State == "rest" {
@@ -452,4 +458,78 @@ type HidInfo struct {
 	Name string `json:"name"`
 	VID  int    `json:"vid"`
 	PID  int    `json:"pid"`
+}
+
+// dsKind says whether a USB vendor/product pair is a PlayStation pad MashInput
+// understands without learning: 5 = DualSense / Edge, 4 = DualShock 4.
+func dsKind(vid, pid int) int {
+	if vid != 0x054C {
+		return 0
+	}
+	switch pid {
+	case 0x0CE6, 0x0DF2:
+		return 5
+	case 0x05C4, 0x09CC:
+		return 4
+	}
+	return 0
+}
+
+// dsState reads the standard USB input report (ID 1) of a DualSense or DualShock 4.
+func dsState(b []byte, kind int) State {
+	var o State
+	if len(b) < 10 || b[0] != 1 {
+		return o
+	}
+	ax := func(v byte) float64 { return (float64(v) - 127.5) / 127.5 }
+	o.LX, o.LY = ax(b[1]), -ax(b[2]) // the pad reports up as small numbers, XInput as large
+	o.RX, o.RY = ax(b[3]), -ax(b[4])
+	face, shoulder, sys := b[8], b[9], byte(0)
+	if kind == 5 {
+		o.LT, o.RT = float64(b[5])/255, float64(b[6])/255
+		if len(b) > 10 {
+			sys = b[10]
+		}
+	} else {
+		face, shoulder = b[5], b[6]
+		o.LT, o.RT = float64(b[8])/255, float64(b[9])/255
+		sys = b[7]
+	}
+	switch face & 0x0F { // D-pad hat, 8 = released
+	case 0:
+		o.Buttons |= btnUp
+	case 1:
+		o.Buttons |= btnUp | btnRght
+	case 2:
+		o.Buttons |= btnRght
+	case 3:
+		o.Buttons |= btnRght | btnDown
+	case 4:
+		o.Buttons |= btnDown
+	case 5:
+		o.Buttons |= btnDown | btnLeft
+	case 6:
+		o.Buttons |= btnLeft
+	case 7:
+		o.Buttons |= btnLeft | btnUp
+	}
+	set := func(on bool, name string) {
+		if on {
+			o.Buttons |= buttonBits[name]
+		}
+	}
+	set(face&0x10 != 0, "x") // square
+	set(face&0x20 != 0, "a") // cross
+	set(face&0x40 != 0, "b") // circle
+	set(face&0x80 != 0, "y") // triangle
+	set(shoulder&0x01 != 0, "lb")
+	set(shoulder&0x02 != 0, "rb")
+	set(shoulder&0x10 != 0, "back")  // Create / Share
+	set(shoulder&0x20 != 0, "start") // Options
+	set(shoulder&0x40 != 0, "ls")
+	set(shoulder&0x80 != 0, "rs")
+	if sys&0x01 != 0 {
+		o.Buttons |= 0x0400 // PS button = guide
+	}
+	return o
 }

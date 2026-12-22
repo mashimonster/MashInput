@@ -104,7 +104,7 @@ func parseGaming(js string) []HHDevice {
 		}
 		d.ID = d.Paths[0]
 		low := strings.ToLower(d.Name + strings.Join(d.Paths, " "))
-		d.Guess = strings.Contains(low, "gamesir") || strings.Contains(low, "vid_3537")
+		d.Guess = strings.Contains(low, "gamesir") || strings.Contains(low, "vid_3537") || strings.Contains(low, "vid_054c")
 		if d.Name == "" {
 			d.Name = "Game controller"
 		}

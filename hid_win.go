@@ -55,6 +55,7 @@ type hidDev struct {
 	maxBtn   map[uint16]uint32
 	vals     []valCap
 	repIDs   []byte
+	ds       int
 	stop     bool
 }
 
@@ -164,7 +165,12 @@ func pickDevice(want string) string {
 			return d.Path
 		}
 	}
-	for _, d := range l { // prefer GameSir
+	for _, d := range l { // PlayStation pads first: their layout is built in
+		if dsKind(d.VID, d.PID) != 0 {
+			return d.Path
+		}
+	}
+	for _, d := range l { // then GameSir
 		if d.VID == 0x3537 {
 			return d.Path
 		}
@@ -338,6 +344,9 @@ func (d *hidDev) run(path, name string) {
 			snap.Rng[k] = [2]int32{0, 65535}
 		}
 		hid.snap = HidSnap{Btn: cloneB(snap.Btn), Val: cloneV(snap.Val), Rng: snap.Rng}
+		if d.ds != 0 {
+			hid.snap.DS, hid.snap.Raw = d.ds, append([]byte(nil), buf[:n]...)
+		}
 		hid.have, hid.name, hid.path = true, name, path
 		hid.mu.Unlock()
 		hidPublish()
@@ -398,6 +407,7 @@ func hidEnsure(device string) bool {
 			return hidHave()
 		}
 		di, _ := describe(p)
+		d.ds = dsKind(di.VID, di.PID)
 		cur, curPath = d, p
 		go d.run(p, di.Name)
 	}
