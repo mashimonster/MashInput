@@ -311,6 +311,15 @@ func ramp(s *Stick, m, dz, ou float64) float64 {
 // deadzone, so the dead area is a cross. Cross also keeps the result inside
 // the round gate; Square stretches the round stick out to the square corners
 // first so both axes can reach full on a diagonal.
+// Square shape constants, fitted to Steam Input (see stickOut).
+const (
+	sqDz    = 0.8921 // Steam's ramp starts at this share of the deadzone you set
+	sqOu    = 0.9851 // and ends at this share of the max output you set
+	sqU0    = 0.0532 // the boost starts once the smaller axis is this far up its ramp
+	sqW     = 0.5656 // and reaches full strength over this much more ramp
+	sqBoost = 0.2706 // full strength: both axes lifted by this much
+)
+
 func stickOut(s *Stick, x, y float64) (float64, float64) {
 	dc, dx, dy, ou := s.zones()
 	var ox, oy float64
@@ -321,17 +330,23 @@ func stickOut(s *Stick, x, y float64) (float64, float64) {
 		}
 	} else {
 		if s.Shape == "square" {
-			m, mx := math.Hypot(x, y), math.Max(math.Abs(x), math.Abs(y))
-			if mx > 1e-6 {
-				// Stretch curve fitted to Steam's Square readings (Corner reach 0 = Steam);
-				// it climbs with the diagonal then levels off, the slider raises the ceiling
-				d := m/mx - 1
-				k := 1 + (0.29+s.Corners/100*0.15)*(1-math.Exp(-d/0.19))
-				x, y = x*k, y*k
+			// Fitted to Steam Input's Square readings (about 620 readings from a screen
+			// recording at 15/80, plus the 10/88 screenshots). Steam starts the ramp a bit
+			// before the set deadzone and reaches max output a bit before the set max, and
+			// once the smaller axis is clearly pushed it lifts both axes by up to ~27%.
+			if s.Source == "custom" {
+				dx, dy = dx*sqDz, dy*sqDz
 			}
-		}
-		if s.Shape == "square" {
-			ou *= 0.985 // calibrated against Steam's readings
+			ou *= sqOu
+			ax, ay := math.Abs(x), math.Abs(y)
+			small, dzs := ax, dx
+			if ay < ax {
+				small, dzs = ay, dy
+			}
+			us := clampF((small-dzs)/math.Max(ou-dzs, 0.01), 0, 1) // the smaller axis after its own ramp
+			t := clampF((us-sqU0)/sqW, 0, 1)
+			k := 1 + (sqBoost+s.Corners/100*0.15)*t*t*(3-2*t)
+			x, y = x*k, y*k
 		}
 		ox = math.Copysign(ramp(s, math.Abs(x), dx, ou), x)
 		oy = math.Copysign(ramp(s, math.Abs(y), dy, ou), y)

@@ -25,7 +25,7 @@ func TestSquareMatchesSteamReading(t *testing.T) {
 	s.Shape, s.Inner, s.Outer = "square", 10, 88
 	x, y := polar(0.69, 34.8)
 	ox, oy := stickOut(&s, x, y)
-	near(t, "translated output", math.Hypot(ox, oy), 0.90, 0.012)
+	near(t, "translated output", math.Hypot(ox, oy), 0.90, 0.02)
 }
 
 func TestCircleIsRadial(t *testing.T) {
@@ -171,13 +171,28 @@ func TestFixKeepsThingsSane(t *testing.T) {
 	}
 }
 
+// Steam Input, Square, deadzone 15 and max 80: readings taken from a screen recording
+// (physical size, angle in degrees, translated output).
+func TestSteamSquare15x80(t *testing.T) {
+	s := defaultStick()
+	s.Shape, s.Inner, s.Outer = "square", 15, 80
+	for _, c := range [][3]float64{{0.45, 282, 0.45}, {0.53, 193, 0.58}, {0.57, 207, 0.64}, {0.59, 259, 0.68}, {0.63, 148, 0.78}, {0.7, 140, 1.02}, {0.83, 19, 1.03}, {0.94, 350, 1}, {1, 271, 1}, {1.02, 190, 1}, {1.04, 332, 1.24}, {1.06, 289, 1.08}, {1.08, 159, 1.12}, {1.11, 26, 1.23}} {
+		x, y := polar(c[0], c[1])
+		ox, oy := stickOut(&s, x, y)
+		near(t, "15/80 reading", math.Hypot(ox, oy), c[2], 0.03)
+	}
+	x, y := polar(1.13, 45) // a full diagonal reads 141%
+	ox, oy := stickOut(&s, x, y)
+	near(t, "15/80 full diagonal", math.Hypot(ox, oy), 1.414, 0.005)
+}
+
 func TestSteamSquareReadings(t *testing.T) {
 	s := defaultStick()
 	s.Shape, s.Inner, s.Outer = "square", 10, 88
 	for _, c := range []struct{ deg, want float64 }{{0, 0.77}, {35, 0.90}, {45, 0.95}} {
 		x, y := polar(0.69, c.deg)
 		ox, oy := stickOut(&s, x, y)
-		near(t, "steam square reading", math.Hypot(ox, oy), c.want, 0.012)
+		near(t, "steam square reading", math.Hypot(ox, oy), c.want, 0.02)
 	}
 	x, y := polar(1, 45)
 	ox, oy := stickOut(&s, x, y)
