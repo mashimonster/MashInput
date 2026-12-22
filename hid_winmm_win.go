@@ -126,7 +126,7 @@ func winmmStart() {
 				if id < 0 {
 					hid.mu.Lock()
 					hid.have = false
-					hid.info = "Windows joystick API sees:" + seen + " - no pad that is not an Xbox-style device (MashInput's own virtual pad is one)"
+					hid.info = "Windows joystick API sees:" + seen + " - no pad that is not an Xbox-style device (Symput's own virtual pad is one)"
 					hid.mu.Unlock()
 					time.Sleep(100 * time.Millisecond)
 					continue

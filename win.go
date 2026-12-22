@@ -138,7 +138,7 @@ func newOutput() (*vigemPad, error) {
 		return nil, err
 	}
 	if path == "" {
-		return nil, errors.New("ViGEmBus driver not found. Install it, then restart MashInput")
+		return nil, errors.New("ViGEmBus driver not found. Install it, then restart Symput")
 	}
 	p16, _ := syscall.UTF16PtrFromString(path)
 	bus, err := syscall.CreateFile(p16, syscall.GENERIC_READ|syscall.GENERIC_WRITE,

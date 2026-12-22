@@ -75,7 +75,7 @@ func checkUpdate() {
 	c := &http.Client{Timeout: 15 * time.Second}
 	req, _ := http.NewRequest("GET", "https://api.github.com/repos/"+repo+"/releases/latest", nil)
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "MashInput")
+	req.Header.Set("User-Agent", "Symput")
 	res, err := c.Do(req)
 	u := Update{Current: version}
 	if err != nil {
@@ -101,12 +101,24 @@ func checkUpdate() {
 	if len(u.Notes) > 600 {
 		u.Notes = u.Notes[:600]
 	}
+	// Releases ship the same program under two names: Symput.exe, and MashInput.exe
+	// so that installs from before the rename can still update.
 	for _, a := range rel.Assets {
 		switch a.Name {
-		case "MashInput.exe":
+		case "Symput.exe":
 			u.exeURL = a.URL
-		case "MashInput.exe.sha256":
+		case "Symput.exe.sha256":
 			u.sumURL = a.URL
+		}
+	}
+	if u.exeURL == "" || u.sumURL == "" {
+		for _, a := range rel.Assets {
+			switch a.Name {
+			case "MashInput.exe":
+				u.exeURL = a.URL
+			case "MashInput.exe.sha256":
+				u.sumURL = a.URL
+			}
 		}
 	}
 	u.Newer = versionNewer(rel.Tag, version) && trustedURL(u.exeURL) && trustedURL(u.sumURL)
