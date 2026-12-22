@@ -311,14 +311,20 @@ func ramp(s *Stick, m, dz, ou float64) float64 {
 // deadzone, so the dead area is a cross. Cross also keeps the result inside
 // the round gate; Square stretches the round stick out to the square corners
 // first so both axes can reach full on a diagonal.
-// Square shape constants, fitted to Steam Input (see stickOut).
+// Square shape constants, fitted to Steam Input from screen recordings at
+// deadzone 0 / max 80 and deadzone 15 / max 80, plus screenshots at 10 / 88.
 const (
-	sqDz    = 0.8921 // Steam's ramp starts at this share of the deadzone you set
-	sqOu    = 0.9851 // and ends at this share of the max output you set
-	sqU0    = 0.0532 // the boost starts once the smaller axis is this far up its ramp
-	sqW     = 0.5656 // and reaches full strength over this much more ramp
-	sqBoost = 0.2706 // full strength: both axes lifted by this much
+	sqDz  = 1.135  // Steam's ramp starts at this multiple of the deadzone you set
+	sqOu  = 0.9725 // and ends at this share of the max output you set
+	sqTau = 0.4612 // how quickly the smaller axis is lifted as you move off straight
+	sqSm  = 0.4989 // how much the smaller axis is lifted at most
+	sqC   = 1.1646 // the lifting fades as the deadzone grows (see sqWeight)
+	sqPow = 2.6876 // and the bigger axis' stretch fades faster than the smaller axis' lift
+	sqSw  = 0.9025
 )
+
+// sqWeight is 1 at deadzone 0 and drops slowly as the deadzone grows.
+func sqWeight(dz float64) float64 { return 1 / (1 + math.Sqrt(sqSw*dz/sqC)) }
 
 func stickOut(s *Stick, x, y float64) (float64, float64) {
 	dc, dx, dy, ou := s.zones()
@@ -330,23 +336,26 @@ func stickOut(s *Stick, x, y float64) (float64, float64) {
 		}
 	} else {
 		if s.Shape == "square" {
-			// Fitted to Steam Input's Square readings (about 620 readings from a screen
-			// recording at 15/80, plus the 10/88 screenshots). Steam starts the ramp a bit
-			// before the set deadzone and reaches max output a bit before the set max, and
-			// once the smaller axis is clearly pushed it lifts both axes by up to ~27%.
+			// Steam's Square turns the circular gate into a square one: the bigger axis is
+			// stretched by about 1/cos(angle), and the smaller axis is lifted quickly as soon
+			// as the stick moves off straight, which bends the push toward the diagonal.
+			w := sqWeight((dx + dy) / 2)
 			if s.Source == "custom" {
 				dx, dy = dx*sqDz, dy*sqDz
 			}
 			ou *= sqOu
 			ax, ay := math.Abs(x), math.Abs(y)
-			small, dzs := ax, dx
-			if ay < ax {
-				small, dzs = ay, dy
+			big, small := math.Max(ax, ay), math.Min(ax, ay)
+			if big > 1e-6 {
+				t := small / big
+				kb := 1 + (math.Sqrt(1+t*t)-1)*math.Pow(w, sqPow)
+				ks := 1 + (sqSm+s.Corners/100*0.15)*(1-math.Exp(-t/sqTau))*w
+				if ax >= ay {
+					x, y = x*kb, y*ks
+				} else {
+					x, y = x*ks, y*kb
+				}
 			}
-			us := clampF((small-dzs)/math.Max(ou-dzs, 0.01), 0, 1) // the smaller axis after its own ramp
-			t := clampF((us-sqU0)/sqW, 0, 1)
-			k := 1 + (sqBoost+s.Corners/100*0.15)*t*t*(3-2*t)
-			x, y = x*k, y*k
 		}
 		ox = math.Copysign(ramp(s, math.Abs(x), dx, ou), x)
 		oy = math.Copysign(ramp(s, math.Abs(y), dy, ou), y)
