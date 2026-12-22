@@ -406,6 +406,17 @@ func hidStatus() HidStatus {
 	if !hid.have {
 		return st
 	}
+	if hid.snap.DS != 0 { // built-in layout: show what the pad is doing in plain names
+		d := dsState(hid.snap.Raw, hid.snap.DS)
+		for _, n := range []string{"a", "b", "x", "y", "lb", "rb", "back", "start", "ls", "rs", "up", "down", "left", "right"} {
+			if d.Buttons&buttonBits[n] != 0 {
+				st.Pressed = append(st.Pressed, n)
+			}
+		}
+		r2 := func(v float64) float64 { return math.Round(v*100) / 100 }
+		st.Axes = []HidAxis{{"Left X", r2(d.LX)}, {"Left Y", r2(d.LY)}, {"Right X", r2(d.RX)}, {"Right Y", r2(d.RY)}, {"L2", r2(d.LT)}, {"R2", r2(d.RT)}}
+		return st
+	}
 	bk := []uint32{}
 	for k, d := range hid.snap.Btn {
 		if d {

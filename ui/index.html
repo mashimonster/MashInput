@@ -276,11 +276,11 @@ function renderCtrl(){var m=cfg.input.map||{},sig=JSON.stringify(m)+learnCur;if(
  CT.forEach(function(c){var d=mk("div"),l=mk("span",null,c[1]),v=mk("span",m[c[0]]?"v set":"v",m[c[0]]?srcLabel(m[c[0]]):"not set"),b=mk("button",null,learnCur===c[0]?"Learning...":"Learn"),x=mk("button",null,"Clear");
   b.onclick=function(){learnQ=[];learn(c[0])};x.onclick=function(){fetch("/api/hid/clear?c="+c[0],{method:"POST",headers:{"X-MashInput":"1"}})};x.disabled=!m[c[0]];d.appendChild(l);d.appendChild(v);d.appendChild(b);d.appendChild(x);h.appendChild(d)})}
 setInterval(function(){if(!cfg||!$("p-ctrl").classList.contains("show"))return;
- $("hidbox").style.display=cfg.input.mode==="hid"?"":"none";$("learnsec").style.display=cfg.input.mode==="hid"?"":"none";
+ $("hidbox").style.display=cfg.input.mode==="hid"?"":"none";$("learnsec").style.display=cfg.input.mode==="hid"&&!padBuiltin?"":"none";
  if(cfg.input.mode!=="hid"){devsOk=false;return}
  if(!devsOk){devsOk=true;loadDevs()}
  fetch("/api/hid/status").then(function(r){return r.json()}).then(function(s){
-  $("hstat").textContent=s.open?"Reading: "+s.name+" - "+s.info+" - "+s.reports+" reports received, "+s.changes+" with different data. Last report bytes: "+(s.dump||"none")+(s.builtin?" - PlayStation pad: layout is built in, nothing to learn":"")+(s.lastErr?" - "+s.lastErr:""):"No pad is open yet. Put the pad in DInput mode, then press Refresh."+(s.info?" ("+s.info+")":"");
+  padBuiltin=!!(s.open&&s.builtin);$("learnsec").style.display=cfg.input.mode==="hid"&&!padBuiltin?"":"none";$("hstat").textContent=s.open&&s.builtin?"Reading: "+s.name+" - PlayStation pad, layout is built in, nothing to learn.":s.open?"Reading: "+s.name+" - "+s.info+" - "+s.reports+" reports received, "+s.changes+" with different data. Last report bytes: "+(s.dump||"none")+(s.builtin?" - PlayStation pad: layout is built in, nothing to learn":"")+(s.lastErr?" - "+s.lastErr:""):"No pad is open yet. Put the pad in DInput mode, then press Refresh."+(s.info?" ("+s.info+")":"");
   $("hpress").textContent=s.pressed.length?s.pressed.join(", "):"nothing";
   var a=$("haxes");a.innerHTML="";s.axes.forEach(function(x){a.appendChild(mk("span",null,x.n+" "+x.v.toFixed(2)))});
   var m=$("lmsg"),nm=(CT.filter(function(c){return c[0]===s.learning})[0]||[0,s.learning])[1];
@@ -380,6 +380,7 @@ function poll(){fetch("/api/live").then(function(r){return r.json()}).then(funct
 $("src").onchange=function(e){cfg.source=+e.target.value;post()};
 $("bypass").onchange=function(e){cfg.bypass=e.target.checked;post()};
 $("updchk").onclick=function(){var b=this,o=b.textContent;b.textContent="Checking...";b.disabled=true;fetch("/api/update/check",{method:"POST",headers:{"X-MashInput":"1"}}).then(function(r){return r.json()}).then(function(u){var m=u.err?u.err:u.newer?"Update found: "+u.latest:"Up to date ("+u.current+")";b.textContent=m;if(u.newer)chkUpd();setTimeout(function(){b.textContent=o;b.disabled=false},3500)}).catch(function(){b.textContent="Check failed";setTimeout(function(){b.textContent=o;b.disabled=false},3500)})};
+var padBuiltin=false;
 function chkUpd(){fetch("/api/update").then(function(r){return r.json()}).then(function(u){var b=$("upd");if(u.newer){$("updt").textContent="Symput "+u.latest+" is available (you have "+u.current+").";b.hidden=false}}).catch(function(){})}
 chkUpd();setInterval(chkUpd,600000);
 $("updb").onclick=function(){var b=this;b.hidden=true;$("updt").textContent="Updating... Symput will restart in a new window.";fetch("/api/update/apply",{method:"POST",headers:{"X-MashInput":"1"}}).then(function(r){if(!r.ok)return r.text().then(function(m){throw new Error(m)});document.body.innerHTML="<p style='padding:30px'>Updated. Symput is restarting in a new window, you can close this one.</p>";setTimeout(function(){window.close()},400)}).catch(function(e){$("updt").textContent="Update failed: "+e.message;b.hidden=false})};
