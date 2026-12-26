@@ -323,6 +323,14 @@ const (
 	sqSw  = 0.9025
 )
 
+// Cross constants, fitted to a Steam Input recording at deadzone 0 / max 88.
+const (
+	crOu = 0.9825 // the ramp ends at this share of the max output you set
+	crC  = 0.3234 // the smaller axis is lifted by up to this much once the bigger one is at the edge
+	crB0 = 1.0147 // the lift starts when the bigger axis reaches this multiple of the max output
+	crB1 = 1.2432 // and is complete at this multiple
+)
+
 // sqWeight is 1 at deadzone 0 and drops slowly as the deadzone grows.
 func sqWeight(dz float64) float64 { return 1 / (1 + math.Sqrt(sqSw*dz/sqC)) }
 
@@ -357,13 +365,24 @@ func stickOut(s *Stick, x, y float64) (float64, float64) {
 				}
 			}
 		}
-		ox = math.Copysign(ramp(s, math.Abs(x), dx, ou), x)
-		oy = math.Copysign(ramp(s, math.Abs(y), dy, ou), y)
-		if s.Shape == "cross" {
-			if m := math.Hypot(ox, oy); m > 1 {
-				ox, oy = ox/m, oy/m
+		if s.Shape == "cross" && s.Source == "custom" {
+			// Steam's Cross works on each axis on its own and does not pull the result back
+			// into a circle, so diagonals can read well past 100% (fitted at deadzone 0 / max 88).
+			ou0 := ou
+			ou *= crOu
+			ax, ay := math.Abs(x), math.Abs(y)
+			big, small := math.Max(ax, ay), math.Min(ax, ay)
+			if big > 1e-6 {
+				ks := 1 + crC*sqWeight((dx+dy)/2)*clampF((big-crB0*ou0)/((crB1-crB0)*ou0), 0, 1)
+				if ax >= ay {
+					y = math.Copysign(small*ks, y)
+				} else {
+					x = math.Copysign(small*ks, x)
+				}
 			}
 		}
+		ox = math.Copysign(ramp(s, math.Abs(x), dx, ou), x)
+		oy = math.Copysign(ramp(s, math.Abs(y), dy, ou), y)
 	}
 	if s.Snap > 0 { // a nearly straight push becomes perfectly straight
 		lim := math.Tan(s.Snap * math.Pi / 180)

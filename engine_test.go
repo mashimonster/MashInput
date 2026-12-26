@@ -47,8 +47,8 @@ func TestSquareCornersAndCross(t *testing.T) {
 	near(t, "square corner y", oy, 1, 1e-9)
 	s.Shape = "cross"
 	ox, oy = stickOut(&s, x, y)
-	if math.Hypot(ox, oy) > 1+1e-9 {
-		t.Error("cross must stay inside the round gate", ox, oy)
+	if ox > 1+1e-9 || oy > 1+1e-9 {
+		t.Error("cross axes must stay within 100%", ox, oy)
 	}
 	ox, _ = stickOut(&s, 0.05, 0.9) // inside the left-right band
 	near(t, "cross dead band", ox, 0, 0)
@@ -341,5 +341,19 @@ func TestDualSense(t *testing.T) {
 	}
 	if dsState([]byte{2, 0}, 5) != (State{}) || dsKind(0x054C, 0x0CE6) != 5 || dsKind(0x3537, 0x10FF) != 0 {
 		t.Fatal("kind or short report handling wrong")
+	}
+}
+
+// Steam Input, Cross, deadzone 0 and max 88: (physical size, angle, translated output)
+// readings from a screen recording. Cross may read well past 100% on diagonals.
+func TestSteamCross0x88(t *testing.T) {
+	s := defaultStick()
+	s.Shape, s.Inner, s.Outer = "cross", 0, 88
+	for _, c := range [][3]float64{{0.16, 189, 0.18}, {0.3, 299, 0.34}, {0.37, 163, 0.43}, {0.4, 343, 0.46}, {0.45, 238, 0.52}, {0.49, 19, 0.57}, {0.59, 169, 0.68}, {1, 5, 1.01}, {1.01, 173, 1.01}, {1.03, 261, 1.04}, {1.06, 195, 1.08}, {1.08, 233, 1.25}, {1.1, 69, 1.15}, {1.11, 112, 1.15}} {
+		x, y := polar(c[0], c[1])
+		ox, oy := stickOut(&s, x, y)
+		if d := math.Abs(math.Hypot(ox, oy) - c[2]); d > 0.05 {
+			t.Errorf("cross %v: got %.3f", c, math.Hypot(ox, oy))
+		}
 	}
 }
