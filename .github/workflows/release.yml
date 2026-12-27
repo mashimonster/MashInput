@@ -25,9 +25,7 @@ jobs:
         run: |
           go test ./...
           go build -trimpath -ldflags "-H windowsgui -s -w -X main.version=${VER}" -o Symput.exe .
-          cp Symput.exe MashInput.exe
           sha256sum Symput.exe | cut -d' ' -f1 > Symput.exe.sha256
-          cp Symput.exe.sha256 MashInput.exe.sha256
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.VER }}
@@ -35,7 +33,5 @@ jobs:
           files: |
             Symput.exe
             Symput.exe.sha256
-            MashInput.exe
-            MashInput.exe.sha256
           generate_release_notes: true
           prerelease: ${{ contains(env.VER, '-') }}

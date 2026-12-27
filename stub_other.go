@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"log"
 	"os/exec"
 	"sync/atomic"
 )
@@ -14,6 +15,7 @@ var ownSlot atomic.Int32
 type vigemPad struct{}
 type xiProc struct{}
 
+func showError(title, text string)               { log.Println(title+":", text) }
 func platformStart()                             { _ = ownSlot.Load() }
 func openBrowser(string)                         {}
 func findXInput() *xiProc                        { return nil }

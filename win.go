@@ -48,6 +48,13 @@ var (
 
 func platformStart() { pTimer.Call(1) }
 
+// showError pops up a message box (the program has no console window).
+func showError(title, text string) {
+	t, _ := syscall.UTF16PtrFromString(title)
+	m, _ := syscall.UTF16PtrFromString(text)
+	syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), 0x10)
+}
+
 // openBrowser shows the page in its own app-style window (no tabs) using Edge
 // or Chrome, and falls back to the default browser.
 func openBrowser(url string) {

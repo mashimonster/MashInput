@@ -3,13 +3,14 @@ package main
 import (
 	_ "embed"
 	"encoding/json"
+	"fmt"
 	"io"
-	"log"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"sync"
 	"time"
 )
@@ -17,7 +18,9 @@ import (
 //go:embed ui/index.html
 var page []byte
 
-const addr = "127.0.0.1:17420"
+// addr is where the settings page is served. 17420 is tried first; if Windows or another
+// program has that port, the next ones are used.
+var addr = "127.0.0.1:17420"
 
 type SlotInfo struct {
 	Present bool    `json:"present"`
@@ -322,19 +325,86 @@ func (a *App) run() {
 	}
 }
 
-func main() {
-	ln, err := net.Listen("tcp", addr)
-	for i := 0; err != nil && len(os.Args) > 1 && os.Args[1] == "--restarted" && i < 30; i++ {
-		time.Sleep(200 * time.Millisecond) // the previous copy is still closing
-		ln, err = net.Listen("tcp", addr)
+// alreadyRunning reports whether a Symput answers on this address.
+func alreadyRunning(a string) bool {
+	c := http.Client{Timeout: 800 * time.Millisecond}
+	r, err := c.Get("http://" + a + "/api/live")
+	if err != nil {
+		return false
 	}
-	if err != nil { // already running: just open the window again
-		openBrowser("http://" + addr)
-		return
+	r.Body.Close()
+	return r.StatusCode == 200
+}
+
+// crash records an unexpected failure where it can be found and shows it, because the
+// program has no console window and would otherwise just vanish.
+func crash(what string, v any) {
+	msg := fmt.Sprintf("%s: %v\n\n%s", what, v, debug.Stack())
+	if d, err := os.UserConfigDir(); err == nil {
+		d = filepath.Join(d, "MashInput")
+		os.MkdirAll(d, 0o755)
+		os.WriteFile(filepath.Join(d, "crash.log"), []byte(msg), 0o644)
+	}
+	showError("Symput stopped", fmt.Sprintf("%s: %v\n\nDetails were saved to %%APPDATA%%\\MashInput\\crash.log", what, v))
+}
+
+func safeGo(what string, f func()) {
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				crash(what, r)
+				os.Exit(1)
+			}
+		}()
+		f()
+	}()
+}
+
+func main() {
+	defer func() {
+		if r := recover(); r != nil {
+			crash("startup", r)
+			os.Exit(1)
+		}
+	}()
+	restarted := len(os.Args) > 1 && os.Args[1] == "--restarted"
+	var ln net.Listener
+	var err error
+	for i := 0; i < 30 && ln == nil; i++ {
+		if ln, err = net.Listen("tcp", addr); err == nil {
+			break
+		}
+		if !restarted {
+			break
+		}
+		time.Sleep(200 * time.Millisecond) // the previous copy is still closing
+	}
+	if ln == nil {
+		if alreadyRunning(addr) { // already running: just open the window again
+			openBrowser("http://" + addr)
+			return
+		}
+		// Something else (or a Windows reserved range) holds the port: use another one.
+		for p := 17421; p <= 17440 && ln == nil; p++ {
+			if alreadyRunning(fmt.Sprintf("127.0.0.1:%d", p)) {
+				openBrowser(fmt.Sprintf("http://127.0.0.1:%d", p))
+				return
+			}
+			if l, e := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", p)); e == nil {
+				ln = l
+			}
+		}
+		if ln == nil {
+			if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+				showError("Symput can't start", "No local port could be opened: "+err.Error())
+				return
+			}
+		}
+		addr = ln.Addr().String()
 	}
 	a := &App{cfg: load()}
 	a.live.Slot = -1
-	go a.run()
+	safeGo("controller loop", a.run)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -431,12 +501,14 @@ func main() {
 		a.mu.Unlock()
 	})
 	updateRoutes(mux)
-	go updateLoop()
+	safeGo("updater", updateLoop)
 	mux.HandleFunc("/api/quit", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && r.Header.Get("X-MashInput") == "1" {
 			go func() { time.Sleep(100 * time.Millisecond); os.Exit(0) }()
 		}
 	})
 	openBrowser("http://" + addr)
-	log.Fatal(http.Serve(ln, mux))
+	if err := http.Serve(ln, mux); err != nil {
+		showError("Symput stopped", err.Error())
+	}
 }
