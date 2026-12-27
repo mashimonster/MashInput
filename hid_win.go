@@ -422,7 +422,7 @@ func cloneV(m map[uint32]int32) map[uint32]int32 {
 var rawChanges uint32
 var rawDump string
 
-var lastTry time.Time
+var lastTry, hidFirst time.Time
 var curPath string
 
 // hidEnsure makes sure the chosen pad is open and being read. It returns true once reports flow.
@@ -433,8 +433,6 @@ func hidEnsure(device string) (ok bool) {
 			cur, ok = nil, false
 		}
 	}()
-	winmmWanted.Store(true)
-	winmmStart()
 	if cur != nil && cur.stop {
 		cur.close()
 		cur = nil
@@ -448,14 +446,28 @@ func hidEnsure(device string) (ok bool) {
 			return false
 		}
 		lastTry = time.Now()
+		if hidFirst.IsZero() {
+			hidFirst = time.Now()
+		}
+		// The Windows joystick API is only a fallback for pads the raw reader cannot open. It
+		// is not started while a raw reader works, nor in the first seconds, because on some
+		// PCs a joystick driver crashes the whole program when it is asked about its devices.
+		fallback := func() bool {
+			if time.Since(hidFirst) > 4*time.Second {
+				winmmWanted.Store(true)
+				winmmStart()
+			}
+			return hidHave()
+		}
 		p := pickDevice(device)
 		if p == "" {
-			return hidHave()
+			return fallback()
 		}
 		d := openDev(p)
 		if d == nil {
-			return hidHave()
+			return fallback()
 		}
+		winmmWanted.Store(false)
 		di, _ := describe(p)
 		d.ds = dsKind(di.VID, di.PID)
 		cur, curPath = d, p

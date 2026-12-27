@@ -33,7 +33,7 @@ For Square at deadzone 10 and max output 88, a stick at 69% (about 35 degrees up
 
 NOTES
 - Online Rocket League uses Easy Anti-Cheat. Virtual controllers are at your own risk.
-- Only XInput pads for now. No PlayStation support yet.
+- Xbox-style (XInput) pads, plus PlayStation DualSense and DualShock 4 over USB (Controller menu, "PlayStation / raw HID"). Bluetooth is not supported.
 - go test runs the maths tests (they also run on non-Windows computers).
 
 UPDATING

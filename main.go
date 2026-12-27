@@ -186,33 +186,14 @@ func (a *App) run() {
 				}
 				a.set(func(l *Live) { l.Slots = sl })
 			}
-			if cfg.Source >= 0 && slot >= 0 && slot != cfg.Source {
-				slot = -1 // the person picked another source
-			}
-			if slot < 0 {
-				// Choose the real controller BEFORE our own virtual pad exists, so we
-				// can never mistake our own pad for the controller.
-				if pad != nil {
-					pad.Close()
-					pad = nil
-					a.set(func(l *Live) { l.Virtual = false })
-				}
-				for i := 0; i < 4; i++ {
-					if cfg.Source >= 0 && i != cfg.Source {
-						continue
-					}
-					if _, _, ok := readPad(xi, i); ok {
-						slot = i
-						break
-					}
-				}
-				if slot < 0 {
-					a.set(func(l *Live) { l.Connected = false; l.Slot = -1 })
-					time.Sleep(250 * time.Millisecond)
-					continue
-				}
-			}
+			// Make the virtual pad first, so that with the real pad unplugged it takes
+			// the first XInput slot (player 1). Its slot is the one that newly appears,
+			// and it is never destroyed just because the real pad goes away.
 			if pad == nil {
+				var before [4]bool
+				for i := 0; i < 4; i++ {
+					_, _, before[i] = readPad(xi, i)
+				}
 				p, err := newOutput()
 				a.set(func(l *Live) {
 					l.Virtual = err == nil
@@ -226,10 +207,53 @@ func (a *App) run() {
 				}
 				pad = p
 				first = true
+				slot = -1
+				found := -1
+				for n := 0; n < 100 && found < 0; n++ {
+					time.Sleep(50 * time.Millisecond)
+					for i := 0; i < 4; i++ {
+						if _, _, ok := readPad(xi, i); ok && !before[i] {
+							found = i
+							break
+						}
+					}
+				}
+				if found < 0 { // cannot tell which pad is ours, so start again
+					pad.Close()
+					pad = nil
+					continue
+				}
+				ownSlot.Store(int32(found))
+				own = found
+			}
+			src := cfg.Source
+			if src == own {
+				src = -1
+			}
+			if src >= 0 && slot >= 0 && slot != src {
+				slot = -1 // the person picked another source
+			}
+			if slot < 0 {
+				for i := 0; i < 4; i++ {
+					if i == own || (src >= 0 && i != src) {
+						continue
+					}
+					if _, _, ok := readPad(xi, i); ok {
+						slot = i
+						break
+					}
+				}
+				if slot < 0 {
+					a.set(func(l *Live) { l.Connected = false; l.Slot = -1 })
+					time.Sleep(250 * time.Millisecond)
+					continue
+				}
 			}
 			var ok bool
 			raw, pkt, ok = readPad(xi, slot)
 			if !ok {
+				pad.Send(State{}) // the virtual pad stays, so let go of everything
+				lastSent, first = State{}, true
 				slot = -1
 				a.set(func(l *Live) { l.Connected = false })
 				continue

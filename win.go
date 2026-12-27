@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"syscall"
-	"time"
 	"unsafe"
 )
 
@@ -166,25 +165,10 @@ func newOutput() (*vigemPad, error) {
 		}
 		_ = ioctl(bus, ioReady, words(8, serial), nil)
 		p := &vigemPad{bus, serial}
-		go p.findSlot()
 		return p, nil
 	}
 	syscall.CloseHandle(bus)
 	return nil, errors.New("could not create the virtual controller")
-}
-
-func (p *vigemPad) findSlot() {
-	for i := 0; i < 100; i++ {
-		buf := make([]byte, 12)
-		copy(buf, words(12, p.serial, 0))
-		if ioctl(p.bus, ioIndex, buf, buf) == nil {
-			if s := binary.LittleEndian.Uint32(buf[8:]); s < 4 {
-				ownSlot.Store(int32(s))
-				return
-			}
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
 }
 
 func axis16(v float64) uint16 {
