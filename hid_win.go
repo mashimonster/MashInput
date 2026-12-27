@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf16"
@@ -113,7 +114,49 @@ type devInfo struct {
 	page, usage uint16
 }
 
+// describe asks a HID device what it is. Some devices (Steam's or an anti-cheat's) never
+// answer, and a stuck call here used to freeze the whole program, so each device is asked
+// in the background with a time limit, and the answer is remembered.
+var (
+	descMu    sync.Mutex
+	descCache = map[string]descEntry{}
+)
+
+type descEntry struct {
+	di   devInfo
+	ok   bool
+	when time.Time
+}
+
 func describe(path string) (devInfo, bool) {
+	descMu.Lock()
+	e, have := descCache[path]
+	descMu.Unlock()
+	if have && (e.ok || time.Since(e.when) < 5*time.Second) {
+		return e.di, e.ok
+	}
+	type res struct {
+		di devInfo
+		ok bool
+	}
+	ch := make(chan res, 1)
+	go func() {
+		defer guard("asking a device what it is")
+		di, ok := describeNow(path)
+		ch <- res{di, ok}
+	}()
+	var r res
+	select {
+	case r = <-ch:
+	case <-time.After(700 * time.Millisecond):
+	}
+	descMu.Lock()
+	descCache[path] = descEntry{r.di, r.ok, time.Now()}
+	descMu.Unlock()
+	return r.di, r.ok
+}
+
+func describeNow(path string) (devInfo, bool) {
 	h, err := openHandle(path, false)
 	if err != nil {
 		return devInfo{}, false
