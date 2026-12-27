@@ -16,6 +16,7 @@ type vigemPad struct{}
 type xiProc struct{}
 
 func showError(title, text string)               { log.Println(title+":", text) }
+func closeAppWindows()                           {}
 func platformStart()                             { _ = ownSlot.Load() }
 func openBrowser(string)                         {}
 func findXInput() *xiProc                        { return nil }

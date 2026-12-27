@@ -522,7 +522,7 @@ func main() {
 	safeGo("updater", updateLoop)
 	mux.HandleFunc("/api/quit", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && r.Header.Get("X-MashInput") == "1" {
-			go func() { time.Sleep(100 * time.Millisecond); os.Exit(0) }()
+			go func() { closeAppWindows(); time.Sleep(250 * time.Millisecond); os.Exit(0) }()
 		}
 	})
 	openBrowser("http://" + addr)

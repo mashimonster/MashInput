@@ -255,3 +255,18 @@ func readPad(p *syscall.LazyProc, slot int) (State, uint32, bool) {
 func hideConsole(c *exec.Cmd) {
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 }
+
+// closeAppWindows asks the Symput window (titled "Symput") to close, so Quit really closes it.
+func closeAppWindows() {
+	u32 := syscall.NewLazyDLL("user32.dll")
+	enum, getTitle, post := u32.NewProc("EnumWindows"), u32.NewProc("GetWindowTextW"), u32.NewProc("PostMessageW")
+	cb := syscall.NewCallback(func(h uintptr, _ uintptr) uintptr {
+		var b [64]uint16
+		n, _, _ := getTitle.Call(h, uintptr(unsafe.Pointer(&b[0])), 64)
+		if n > 0 && syscall.UTF16ToString(b[:n]) == "Symput" {
+			post.Call(h, 0x0010, 0, 0) // WM_CLOSE
+		}
+		return 1
+	})
+	enum.Call(cb, 0)
+}
