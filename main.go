@@ -348,6 +348,24 @@ func crash(what string, v any) {
 	showError("Symput stopped", fmt.Sprintf("%s: %v\n\nDetails were saved to %%APPDATA%%\\MashInput\\crash.log", what, v))
 }
 
+// logPanic writes a recovered panic to crash.log without stopping the program.
+func logPanic(what string, v any) {
+	msg := fmt.Sprintf("%s: %v\n\n%s", what, v, debug.Stack())
+	if d, err := os.UserConfigDir(); err == nil {
+		d = filepath.Join(d, "MashInput")
+		os.MkdirAll(d, 0o755)
+		os.WriteFile(filepath.Join(d, "crash.log"), []byte(msg), 0o644)
+	}
+}
+
+// guard is deferred at the top of a helper goroutine so that one failing pad cannot take the
+// whole program down.
+func guard(what string) {
+	if r := recover(); r != nil {
+		logPanic(what, r)
+	}
+}
+
 func safeGo(what string, f func()) {
 	go func() {
 		defer func() {

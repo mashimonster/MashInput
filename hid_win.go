@@ -301,6 +301,7 @@ func (d *hidDev) run(path, name string) {
 	hid.mu.Unlock()
 	// Ask the pad for its current state, but never wait for it: some pads never answer this request.
 	go func() {
+		defer guard("first pad report")
 		for _, id := range append([]byte{0}, d.repIDs...) {
 			first := make([]byte, d.repLen)
 			first[0] = id
@@ -382,7 +383,13 @@ var lastTry time.Time
 var curPath string
 
 // hidEnsure makes sure the chosen pad is open and being read. It returns true once reports flow.
-func hidEnsure(device string) bool {
+func hidEnsure(device string) (ok bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			logPanic("opening the pad", r)
+			cur, ok = nil, false
+		}
+	}()
 	winmmWanted.Store(true)
 	winmmStart()
 	if cur != nil && cur.stop {
@@ -409,10 +416,14 @@ func hidEnsure(device string) bool {
 		di, _ := describe(p)
 		d.ds = dsKind(di.VID, di.PID)
 		cur, curPath = d, p
-		go d.run(p, di.Name)
+		go func() {
+			defer guard("reading the pad")
+			defer func() { d.stop = true }()
+			d.run(p, di.Name)
+		}()
 	}
 	hid.mu.Lock()
-	ok := hid.have
+	ok = hid.have
 	hid.mu.Unlock()
 	return ok
 }

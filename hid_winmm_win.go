@@ -103,6 +103,7 @@ func winmmStart() {
 	}
 	go func() {
 		defer winmmRunning.Store(false)
+		defer guard("joystick API")
 		id, name := -1, ""
 		snap := HidSnap{Btn: map[uint32]bool{}, Val: map[uint32]int32{}, Rng: map[uint32][2]int32{}}
 		var lastPick time.Time
