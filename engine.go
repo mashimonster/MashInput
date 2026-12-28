@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"sort"
 	"strings"
 )
 
@@ -11,6 +12,12 @@ type State struct {
 	LT, RT         float64
 	Buttons        uint16
 	Extra          uint16 // extra buttons from a raw HID pad (not used yet)
+}
+
+// CPoint is one point of a custom response curve, both values in percent.
+type CPoint struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
 }
 
 type Stick struct {
@@ -25,7 +32,8 @@ type Stick struct {
 	Anti     float64    `json:"anti"`     // 0..100
 	Corners  float64    `json:"corners"`  // square only: 0..100, extra stretch beyond the Steam-matching square (0 = Steam)
 	Curve    string     `json:"curve"`    // linear, relaxed, extraRelaxed, aggressive, extraAggressive, wide, custom
-	Pts      [3]float64 `json:"pts"`      // custom curve at 25/50/75 percent
+	Pts      [3]float64 `json:"pts"`      // old custom curve at 25/50/75 percent (kept to upgrade old settings)
+	CPts     []CPoint   `json:"cpts"`     // custom curve: any number of points, in percent
 	Snap     float64    `json:"snap"`     // straight-line snap in degrees, 0 = off
 	SensX    float64    `json:"sx"`       // yaw sensitivity percent
 	SensY    float64    `json:"sy"`       // pitch sensitivity percent
@@ -41,14 +49,6 @@ type Trig struct {
 	Outer float64 `json:"outer"`
 }
 
-// Delay is extra milliseconds added to each input group.
-type Delay struct {
-	Left     int `json:"left"`
-	Right    int `json:"right"`
-	Buttons  int `json:"buttons"`
-	Triggers int `json:"triggers"`
-}
-
 // Settings is everything a profile remembers.
 type Settings struct {
 	Left   Stick             `json:"left"`
@@ -56,7 +56,6 @@ type Settings struct {
 	LT     Trig              `json:"lt"`
 	RT     Trig              `json:"rt"`
 	PollHz int               `json:"pollHz"`
-	Delay  Delay             `json:"delay"`
 	Stall  Stall             `json:"stall"`
 	Remap  map[string]string `json:"remap"`
 }
@@ -184,6 +183,33 @@ func (s *Stick) fix() {
 	for i := range s.Pts {
 		s.Pts[i] = clampF(s.Pts[i], 0, 100)
 	}
+	s.fixCurve()
+}
+
+// fixCurve cleans the custom curve points: inside the graph, in order, not stacked on top of
+// each other. An old three-point curve becomes three points.
+func (s *Stick) fixCurve() {
+	if len(s.CPts) == 0 && s.Curve == "custom" {
+		s.CPts = []CPoint{{25, s.Pts[0]}, {50, s.Pts[1]}, {75, s.Pts[2]}}
+	}
+	var pts []CPoint
+	for _, p := range s.CPts {
+		if math.IsNaN(p.X) || math.IsNaN(p.Y) || p.X <= 0 || p.X >= 100 {
+			continue
+		}
+		pts = append(pts, CPoint{p.X, clampF(p.Y, 0, 100)})
+	}
+	sort.SliceStable(pts, func(i, j int) bool { return pts[i].X < pts[j].X })
+	out := []CPoint{}
+	for _, p := range pts {
+		if n := len(out); n > 0 && p.X-out[n-1].X < 0.2 {
+			continue
+		}
+		if len(out) < 40 {
+			out = append(out, p)
+		}
+	}
+	s.CPts = out
 }
 
 func (t *Trig) fix() {
@@ -191,27 +217,11 @@ func (t *Trig) fix() {
 	t.Outer = clampF(t.Outer, t.Inner+1, 100)
 }
 
-func (d *Delay) fix() {
-	clamp := func(v *int) {
-		if *v < 0 {
-			*v = 0
-		}
-		if *v > 100 {
-			*v = 100
-		}
-	}
-	clamp(&d.Left)
-	clamp(&d.Right)
-	clamp(&d.Buttons)
-	clamp(&d.Triggers)
-}
-
 func (s *Settings) fix() {
 	s.Left.fix()
 	s.Right.fix()
 	s.LT.fix()
 	s.RT.fix()
-	s.Delay.fix()
 	switch s.PollHz {
 	case 125, 250, 500, 1000, 2000, 4000, 8000:
 	default:
@@ -266,13 +276,14 @@ func curveFn(s *Stick, t float64) float64 {
 	case "wide":
 		return t * t * (3 - 2*t)
 	case "custom":
-		p := [5]float64{0, s.Pts[0] / 100, s.Pts[1] / 100, s.Pts[2] / 100, 1}
-		x := t * 4
-		i := int(x)
-		if i >= 4 {
-			return 1
+		px, py := 0.0, 0.0
+		for _, p := range s.CPts {
+			if t <= p.X/100 {
+				return py + (p.Y/100-py)*(t-px)/math.Max(p.X/100-px, 1e-9)
+			}
+			px, py = p.X/100, p.Y/100
 		}
-		return p[i] + (p[i+1]-p[i])*(x-float64(i))
+		return py + (1-py)*(t-px)/math.Max(1-px, 1e-9)
 	}
 	return t
 }

@@ -126,7 +126,6 @@ func (a *App) run() {
 	var stallUntil time.Time // while this is in the future the deadzones are raised
 	var lastJump uint16
 	var sbL, sbR snapback
-	var dl delayLine
 	for {
 		a.mu.Lock()
 		cfg := a.cfg
@@ -297,7 +296,6 @@ func (a *App) run() {
 				}
 				if name != "" && a.loadProfile(name) {
 					cfg = a.snapshot()
-					dl.reset()
 				}
 				if pressed&btnRS != 0 {
 					a.toggleBypass()
@@ -334,7 +332,6 @@ func (a *App) run() {
 				out = process(&cfg, pin)
 			}
 		}
-		out = dl.apply(now, out, cfg.Delay)
 		if first || out != lastSent { // an unchanged report needs no resend
 			if err := pad.Send(out); err != nil {
 				pad.Close()
@@ -553,26 +550,6 @@ func main() {
 	})
 	mux.HandleFunc("/api/hid/status", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(hidStatus())
-	})
-	mux.HandleFunc("/api/hid/learn", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.Header.Get("X-MashInput") != "1" || !hidStartLearn(r.URL.Query().Get("c")) {
-			http.Error(w, "cannot learn right now (is the pad open in HID mode?)", http.StatusBadRequest)
-		}
-	})
-	mux.HandleFunc("/api/hid/clear", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.Header.Get("X-MashInput") != "1" {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		a.mu.Lock()
-		if c := r.URL.Query().Get("c"); c == "all" {
-			a.cfg.Input.Map = map[string]HidSrc{}
-		} else {
-			delete(a.cfg.Input.Map, c)
-		}
-		a.live.Rev++
-		save(a.cfg)
-		a.mu.Unlock()
 	})
 	updateRoutes(mux)
 	safeGo("updater", updateLoop)

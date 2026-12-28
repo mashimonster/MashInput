@@ -19,10 +19,11 @@ Deadzones     stick view with Steam-style readouts, Circle / Cross / Square, dea
               two-handle size slider, advanced yaw and pitch deadzones, smooth or jump ramp, anti-deadzone, corner reach,
               zoom, copy to other stick, reset stick
 Stick tweaks  straight-line snap, yaw and pitch sensitivity, snapback filter, invert, calibrate center, center offsets
-Triggers      start and end points per trigger
-Curves        linear, relaxed, extra relaxed, aggressive, extra aggressive, wide, custom
-Bindings      button remap
-Speed         polling rate up to 8000 Hz, input delay, snappiness check, which controller slot is read
+Curves        linear, relaxed, extra relaxed, aggressive, extra aggressive, wide, and a custom curve with as many
+              points as you like (click to add, drag to move, double-click to remove)
+Controller    input source (XInput or PlayStation over USB), emulated controller (Xbox or PlayStation), which slot is
+              read, trigger deadzones, polling rate up to 8000 Hz, reconnect my pad
+Hide pad      hide the real pad from games with HidHide
 Profiles      saved profiles, export and import, controller shortcuts (hold Back + D-pad to load a profile,
               Back + right stick click toggles bypass)
 

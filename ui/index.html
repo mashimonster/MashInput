@@ -72,11 +72,10 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 #upd{margin:8px 0;padding:8px 12px;border:2px solid var(--acc);display:flex;gap:12px;align-items:center}#upd[hidden],#upd button[hidden]{display:none}
 .col{display:flex;flex-direction:column;gap:26px;min-width:0}
 .hint{color:var(--mut)}
-.ltab{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:6px 22px}.ltab div{display:flex;gap:8px;align-items:center}.ltab span{flex:1}.ltab span.v{color:var(--mut);font-size:13px;flex:none;min-width:120px}.ltab .set{color:var(--out)}
 </style></head><body>
 <div class="shell"><div id="edge"></div>
 <nav aria-label="Menus"><div class="brand">Symput</div>
-<button class="nv on" data-p="dead">Deadzones</button><button class="nv" data-p="trig">Triggers</button><button class="nv" data-p="ctrl">Controller</button><button class="nv" data-p="speed">Speed</button><button class="nv" data-p="hide">Hide pad</button><button class="nv" data-p="prof">Profiles</button>
+<button class="nv on" data-p="dead">Deadzones</button><button class="nv" data-p="ctrl">Controller</button><button class="nv" data-p="hide">Hide pad</button><button class="nv" data-p="prof">Profiles</button>
 <div class="foot"><div class="tag">@mashigoat</div><span class="chip" id="cIn">Controller</span><span class="chip" id="cOut">Virtual pad</span>
 <label><input type="checkbox" id="bypass"> Bypass (send untouched)</label><button id="themeb">Light mode</button><button id="autob">Auto-hide menu: off</button><button id="updchk">Check for updates</button><button id="quit">Quit</button></div></nav>
 <div class="body"><div class="top"><i class="bird" aria-hidden="true"></i><h1 id="ptitle">Deadzones</h1></div><div id="upd" hidden><span id="updt"></span> <button id="updb">Update now</button></div><div id="err" role="alert"></div>
@@ -93,14 +92,14 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 </div>
 <div class="col"><section><h2>Deadzone</h2><div id="sl"></div></section>
 <section><h2>Response curve</h2><div id="curves"></div>
-<canvas id="cv" class="big" width="400" height="400"></canvas><p class="note">Shows the curve on its own, from the end of the deadzone to max output (left to right), so the deadzone does not change its shape.</p></section>
-<section id="cps"><h2>Custom curve</h2><div id="cpts"></div><p class="note">These three points only apply when Custom is selected.</p></section>
+<canvas id="cv" class="big" width="400" height="400"></canvas><p class="note" id="cvnote">Shows the curve on its own, from the end of the deadzone to max output (left to right), so the deadzone does not change its shape.</p></section>
+<section id="cps"><h2>Custom curve points</h2><div class="seg"><button id="cpclr">Straight line</button><button id="cpundo">Remove last point</button></div><p class="note" id="cpnote"></p></section>
 <section><h2>Stall assist</h2><div id="st"></div></section>
 </div>
 </div>
 
 
-<div class="page" id="p-trig"><section><h2>Trigger deadzones</h2><div id="tr"></div><p class="note">Gray is the raw pull, green is what the game gets. Start is where output begins, end is where it reaches full.</p></section></div>
+
 
 <div class="page" id="p-hide"><section style="grid-column:1/-1"><h2>Hide my real controller</h2>
 <p class="note" style="margin:0 0 8px">Games see two players when they see both your real pad and Symput's virtual one. HidHide fixes that: it hides the real pad from everything except Symput. Choose your pad below and press Hide.</p>
@@ -110,34 +109,26 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 <p class="note">Untested on real hardware: if Symput stops seeing the pad after hiding, press Show and tell me.</p></section></div>
 <div class="page" id="p-ctrl"><section style="grid-column:1/-1"><h2>Input source</h2>
 <div class="seg" id="imode"></div>
-<p class="note">XInput is the normal mode and only sees the standard Xbox buttons. PlayStation / raw HID reads a DualSense or DualShock 4 directly over USB, with the layout built in, so there is nothing to learn. Other pads in this mode need each control taught once with the Learn buttons below.</p>
+<p class="note">XInput is the normal mode and sees the standard Xbox buttons. PlayStation / raw HID reads a DualSense or DualShock 4 directly over USB. Bluetooth is not supported in that mode.</p>
 <div id="hidbox"><div class="row"><label for="hdev">Controller</label><select id="hdev"></select><button id="hrefresh">Refresh</button></div>
 <p class="note" id="hstat">Not checked yet.</p>
 <div class="read" style="flex-wrap:wrap;gap:6px 18px;margin:6px 0"><span>Pressed: <b id="hpress">nothing</b></span></div>
-<div class="read" style="flex-wrap:wrap;gap:6px 18px;margin:0 0 6px" id="haxes"></div></div></section>
-<section style="grid-column:1/-1"><h2>What games see</h2>
+<div class="read" style="flex-wrap:wrap;gap:6px 18px;margin:0 0 6px" id="haxes"></div></div>
+<div class="row" style="margin-top:8px"><label for="src">Read from</label><select id="src"><option value="-1">Auto</option><option value="0">Slot 1</option><option value="1">Slot 2</option><option value="2">Slot 3</option><option value="3">Slot 4</option></select><span></span></div>
+<div id="slots"></div>
+<p class="note">Slots only matter in XInput mode. Move your stick and watch which slot says "moving".</p></section>
+<section style="grid-column:1/-1"><h2>Emulated controller</h2>
 <div class="seg" id="omode"></div>
-<p class="note">Xbox makes the virtual pad an Xbox 360 pad, PlayStation makes it a DualShock 4, so games like Rocket League show the matching button symbols (Cross, Circle, Square, Triangle). Buttons are mapped A to Cross, B to Circle, X to Square, Y to Triangle, LB/RB to L1/R1, Back to Share and Start to Options. PlayStation mode has not been tried on real hardware yet: if the game stops seeing the pad, switch back to Xbox and tell me.</p></section>
-<section style="grid-column:1/-1"><h2>Make Symput player 1</h2>
+<p class="note">Xbox makes the virtual pad an Xbox 360 pad, PlayStation makes it a DualShock 4, so games like Rocket League show the matching button symbols (Cross, Circle, Square, Triangle). Buttons are mapped A to Cross, B to Circle, X to Square, Y to Triangle, LB/RB to L1/R1, Back to Share and Start to Options. PlayStation mode has not been tried on real hardware yet: if the game stops seeing the pad, switch back to Xbox and tell me.</p>
+<h2 style="margin-top:14px">Make Symput player 1</h2>
 <div class="seg"><button id="reconn">Reconnect my pad</button></div>
 <p class="note" id="rcmsg">If your pad was already plugged in when Symput started, games can list the real pad first. This unplugs and re-plugs it in software so that Symput's virtual pad is first. Windows asks for permission once and the pad is gone for a second or two. It only works for Xbox-style (XInput) pads on USB, and it is untested: for a Bluetooth pad, turn it off and on yourself. PlayStation pads in raw HID mode don't need this.</p></section>
-<section style="grid-column:1/-1" id="learnsec"><h2>Learn controls</h2>
-<div class="seg"><button id="lall">Learn all missing</button><button id="lclr">Clear everything</button></div>
-<p class="note" id="lmsg">Pick a control, press Learn, keep the pad still for a second, then press or move that control.</p>
-<div id="ltab" class="ltab"></div>
-<p class="note">Hide the physical pad from games in the Hide pad menu, or the game will see both the real pad and Symput's virtual one. This mode is new and untested on every pad, so tell me what you see if something is off.</p></section></div>
-<div class="page" id="p-speed">
+<section><h2>Trigger deadzones</h2><div id="tr"></div><p class="note">Gray is the raw pull, green is what the game gets. Start is where output begins, end is where it reaches full.</p></section>
 <section><h2>Polling rate</h2><div class="hz"><span id="hz">0</span> Hz</div>
 <div class="read" style="margin:8px 0"><span>Pad reports <b id="pz">0</b>/s</span></div>
 <div class="seg" id="rates"></div>
-<p class="note">How many times per second Symput reads and sends. Your pad’s own rate (like 8000 Hz) is set in GameSir Connect, and the game may read input far less often than either.</p></section>
-<section><h2>Input delay</h2><p class="note" style="margin:0 0 6px">0 ms is the snappiest. Delay can only be added; it cannot make a controller faster than it is.</p><div id="dl"></div><div class="seg"><button id="zerob">Set all to 0 ms</button></div></section>
-<section><h2>Snappiness check</h2><div id="chk"></div></section>
-<section><h2>Controller slots</h2><div id="slots"></div>
-<div class="row"><label for="src">Read from</label><select id="src"><option value="-1">Auto</option><option value="0">Slot 1</option><option value="1">Slot 2</option><option value="2">Slot 3</option><option value="3">Slot 4</option></select><span></span></div>
-<p class="note">Move your stick and watch which slot says “moving”.</p></section>
+<p class="note">How many times per second Symput reads and sends. Your pad's own rate is set by the pad or its software, and the game may read input far less often than either.</p></section>
 </div>
-
 <div class="page" id="p-prof">
 <section><h2>Saved profiles</h2><p class="note" style="margin:0 0 6px">Your current settings save by themselves. A profile is a named copy you can switch back to.</p>
 <div class="pform"><input type="text" id="pname" maxlength="40" placeholder="Profile name, e.g. Freestyle" aria-label="Profile name"><button id="psave" class="on">Save profile</button></div>
@@ -155,9 +146,9 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 
 <script>
 (function(){
-var $=function(i){return document.getElementById(i)},cfg=null,cur="left",t=null,pending=0,zoom=false,together=false,lastLive=null,rev=null,uid=0;
+var $=function(i){return document.getElementById(i)},cfg=null,cur="left",t=null,pending=0,zoom=false,lastLive=null,rev=null,uid=0;
 var BTN=["a","b","x","y","lb","rb","ls","rs","up","down","left","right","start","back"],RATES=[125,250,500,1000,2000,4000,8000];
-var DEF={shape:"circle",source:"custom",inner:10,outer:100,adv:false,dzx:10,dzy:10,mode:"smooth",anti:0,corners:0,curve:"linear",pts:[25,50,75],snap:0,sx:100,sy:100,snapback:false,invx:false,invy:false,cx:0,cy:0};
+var DEF={shape:"circle",source:"custom",inner:10,outer:100,adv:false,dzx:10,dzy:10,mode:"smooth",anti:0,corners:0,curve:"linear",pts:[25,50,75],cpts:[],snap:0,sx:100,sy:100,snapback:false,invx:false,invy:false,cx:0,cy:0};
 function clone(o){return JSON.parse(JSON.stringify(o))}
 function mk(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
 function postNow(){clearTimeout(t);return fetch("/api/config",{method:"POST",headers:{"X-MashInput":"1"},body:JSON.stringify(cfg)})}
@@ -233,9 +224,24 @@ mkTrig("lt","Left trigger");mkTrig("rt","Right trigger");
 
 /* ---- Curves ---- */
 var CURVES=[["linear","Linear"],["relaxed","Relaxed"],["extraRelaxed","Extra relaxed"],["aggressive","Aggressive"],["extraAggressive","Extra aggressive"],["wide","Wide"],["custom","Custom"]];
-segs($("curves"),CURVES,function(){return S().curve},function(v){S().curve=v});
-reg($("cps"),function(){},function(s){return s.curve==="custom"});
-[0,1,2].forEach(function(n){slider($("cpts"),"Curve at "+(n+1)*25+"%",{get:function(){return S().pts[n]},set:function(v){S().pts[n]=v},vis:function(s){return s.curve==="custom"}})});
+function seedCpts(s){if(!s.cpts||!s.cpts.length)s.cpts=[{x:25,y:s.pts[0]},{x:50,y:s.pts[1]},{x:75,y:s.pts[2]}]}
+segs($("curves"),CURVES,function(){return S().curve},function(v){S().curve=v;if(v==="custom")seedCpts(S())});
+reg($("cps"),function(){var n=(S().cpts||[]).length;$("cpnote").textContent="Click the graph to add a point, drag a point to move it, double-click a point to remove it. "+n+" point"+(n===1?"":"s")+" so far; the curve runs in straight lines between them.";$("cvnote").style.display=S().curve==="custom"?"none":""},function(s){return s.curve==="custom"});
+$("cpclr").onclick=function(){S().cpts=[];post();ui()};
+$("cpundo").onclick=function(){if(S().cpts&&S().cpts.length){S().cpts.pop();post();ui()}};
+(function(){var c=$("cv"),drag=-1;
+ function pos(e){var r=c.getBoundingClientRect(),W=c.width,k=W/r.width,s=S(),a=s.anti/100,px=(e.clientX-r.left)*k,py=(e.clientY-r.top)*k,x=(px-4)/(W-8)*100,v=1-(py-4)/(W-8);
+  return{px:px,py:py,x:Math.max(0.5,Math.min(99.5,x)),y:Math.max(0,Math.min(100,(a<1?(v-a)/(1-a):v)*100))}}
+ function near(p){var s=S(),W=c.width,a=s.anti/100,best=-1,bd=18*18;(s.cpts||[]).forEach(function(q,i){var qx=4+q.x/100*(W-8),qy=W-4-(a+(1-a)*q.y/100)*(W-8),d=(qx-p.px)*(qx-p.px)+(qy-p.py)*(qy-p.py);if(d<bd){bd=d;best=i}});return best}
+ c.addEventListener("pointerdown",function(e){var s=S();if(s.curve!=="custom")return;seedCpts(s);var p=pos(e),i=near(p);if(e.button===2){if(i>=0){s.cpts.splice(i,1);post();ui()}e.preventDefault();return}
+  if(i<0){s.cpts.push({x:Math.round(p.x*10)/10,y:Math.round(p.y*10)/10});s.cpts.sort(function(a,b){return a.x-b.x});i=near(p)}
+  drag=i;c.setPointerCapture(e.pointerId);post();ui()});
+ c.addEventListener("pointermove",function(e){var s=S();if(s.curve!=="custom")return;var p=pos(e);if(drag<0){c.style.cursor=near(p)>=0?"grab":"crosshair";return}
+  var q=s.cpts[drag],lo=drag>0?s.cpts[drag-1].x+0.3:0.5,hi=drag<s.cpts.length-1?s.cpts[drag+1].x-0.3:99.5;
+  q.x=Math.round(Math.max(lo,Math.min(hi,p.x))*10)/10;q.y=Math.round(p.y*10)/10;post();ui()});
+ c.addEventListener("pointerup",function(){drag=-1});
+ c.addEventListener("dblclick",function(e){var s=S();if(s.curve!=="custom")return;var i=near(pos(e));if(i>=0){s.cpts.splice(i,1);post();ui()}});
+ c.addEventListener("contextmenu",function(e){if(S().curve==="custom")e.preventDefault()})})();
 
 /* ---- Shapes ---- */
 segs($("shapes"),[["circle","Circle"],["cross","Cross"],["square","Square"]],function(){return S().shape},function(v){S().shape=v});
@@ -255,60 +261,32 @@ $("hhref").onclick=hhLoad;
 document.querySelectorAll('.nv[data-p=hide]').forEach(function(b){b.addEventListener("click",hhLoad)});
 
 /* ---- Controller (input source) ---- */
-var CT=[["lxr","Left stick: push right"],["lyu","Left stick: push up"],["rxr","Right stick: push right"],["ryu","Right stick: push up"],["lt","Left trigger"],["rt","Right trigger"],
- ["a","A"],["b","B"],["x","X"],["y","Y"],["lb","LB"],["rb","RB"],["ls","Left stick click (L3)"],["rs","Right stick click (R3)"],["back","Back / View"],["start","Start / Menu"],
- ["up","D-pad up"],["down","D-pad down"],["left","D-pad left"],["right","D-pad right"]];
-function srcLabel(s){var pg=s.key>>>16,u=s.key&65535,n;if(pg===9)n="Button "+u;else if(pg===1)n=({48:"X axis",49:"Y axis",50:"Z axis",51:"Rx axis",52:"Ry axis",53:"Rz axis",54:"Slider",55:"Dial",56:"Wheel",57:"D-pad hat"})[u]||("usage "+u);else n="page "+pg.toString(16)+" usage "+u.toString(16);
- return s.k==="axis"?n+(s.dir<0?" (-)":" (+)"):s.k==="hat"?"D-pad hat "+s.hat:n}
 segs($("imode"),[["xinput","XInput (normal)"],["hid","PlayStation / raw HID"]],function(){return cfg.input.mode},function(v){cfg.input.mode=v});
 segs($("omode"),[["xbox","Xbox"],["ps","PlayStation"]],function(){return cfg.output==="ps"?"ps":"xbox"},function(v){cfg.output=v});
 $("reconn").onclick=function(){var m=$("rcmsg");m.textContent="Waiting for Windows to ask permission...";fetch("/api/reconnect",{method:"POST",headers:{"X-MashInput":"1"}}).then(function(r){return r.text().then(function(t){m.textContent=r.ok?t:"Could not reconnect: "+t})}).catch(function(){m.textContent="Could not reconnect."})};
-var learnQ=[],learnCur="",lsig="",devsOk=false;
-function learn(c){learnCur=c;fetch("/api/hid/learn?c="+c,{method:"POST",headers:{"X-MashInput":"1"}}).then(function(r){if(!r.ok){learnQ=[];learnCur="";lsig="";$("lmsg").textContent="Cannot learn yet: switch to Raw HID mode and make sure the pad shows up above."}})}
-function nextQ(){if(learnQ.length)learn(learnQ.shift());else learnCur=""}
-$("lall").onclick=function(){learnQ=CT.slice(0,20).map(function(c){return c[0]}).filter(function(c){return !(cfg.input.map&&cfg.input.map[c])});nextQ()};
-$("lclr").onclick=function(){if(confirm("Forget every learned control?"))fetch("/api/hid/clear?c=all",{method:"POST",headers:{"X-MashInput":"1"}})};
+var devsOk=false;
 $("hrefresh").onclick=function(){loadDevs()};
 $("hdev").onchange=function(){cfg.input.device=this.value;post()};
 function loadDevs(){fetch("/api/hid/devices").then(function(r){return r.json()}).then(function(l){var s=$("hdev");s.innerHTML="";var a=mk("option",null,"Automatic (GameSir first)");a.value="";s.appendChild(a);
  l.forEach(function(d){var o=mk("option",null,d.name+" ("+d.vid.toString(16)+":"+d.pid.toString(16)+")");o.value=d.path;s.appendChild(o)});s.value=cfg.input.device||""})}
-function renderCtrl(){var m=cfg.input.map||{},sig=JSON.stringify(m)+learnCur;if(sig===lsig)return;lsig=sig;var h=$("ltab");h.innerHTML="";
- CT.forEach(function(c){var d=mk("div"),l=mk("span",null,c[1]),v=mk("span",m[c[0]]?"v set":"v",m[c[0]]?srcLabel(m[c[0]]):"not set"),b=mk("button",null,learnCur===c[0]?"Learning...":"Learn"),x=mk("button",null,"Clear");
-  b.onclick=function(){learnQ=[];learn(c[0])};x.onclick=function(){fetch("/api/hid/clear?c="+c[0],{method:"POST",headers:{"X-MashInput":"1"}})};x.disabled=!m[c[0]];d.appendChild(l);d.appendChild(v);d.appendChild(b);d.appendChild(x);h.appendChild(d)})}
 setInterval(function(){if(!cfg||!$("p-ctrl").classList.contains("show"))return;
- $("hidbox").style.display=cfg.input.mode==="hid"?"":"none";$("learnsec").style.display=cfg.input.mode==="hid"&&!padBuiltin?"":"none";
+ $("hidbox").style.display=cfg.input.mode==="hid"?"":"none";
  if(cfg.input.mode!=="hid"){devsOk=false;return}
  if(!devsOk){devsOk=true;loadDevs()}
  fetch("/api/hid/status").then(function(r){return r.json()}).then(function(s){
-  padBuiltin=!!(s.open&&s.builtin);$("learnsec").style.display=cfg.input.mode==="hid"&&!padBuiltin?"":"none";$("hstat").textContent=s.open&&s.builtin?"Reading: "+s.name+" - PlayStation pad, layout is built in, nothing to learn.":s.open?"Reading: "+s.name+" - "+s.info+" - "+s.reports+" reports received, "+s.changes+" with different data. Last report bytes: "+(s.dump||"none")+(s.builtin?" - PlayStation pad: layout is built in, nothing to learn":"")+(s.lastErr?" - "+s.lastErr:""):"No pad is open yet. Put the pad in DInput mode, then press Refresh."+(s.info?" ("+s.info+")":"");
+  $("hstat").textContent=s.open?"Reading: "+s.name+(s.builtin?"":" (not a PlayStation pad, so its buttons are not mapped)")+(s.lastErr?" - "+s.lastErr:""):"No pad is open yet. Plug in a DualSense or DualShock 4 over USB, then press Refresh.";
   $("hpress").textContent=s.pressed.length?s.pressed.join(", "):"nothing";
   var a=$("haxes");a.innerHTML="";s.axes.forEach(function(x){a.appendChild(mk("span",null,x.n+" "+x.v.toFixed(2)))});
-  var m=$("lmsg"),nm=(CT.filter(function(c){return c[0]===s.learning})[0]||[0,s.learning])[1];
-  if(s.learning&&s.lstate==="rest"&&learnCur)m.textContent="Keep the pad still... ("+nm+")";
-  else if(s.learning&&s.lstate==="waiting"&&learnCur)m.textContent="Now press or move: "+nm;
-  else if(s.learning&&s.lstate==="done"&&learnCur){m.textContent=nm+": "+s.result;learnCur="";lsig="";if(learnQ.length)setTimeout(function(){if(learnQ.length)learn(learnQ.shift())},500)}
-  else if(s.learning&&s.lstate==="timeout"&&learnCur){m.textContent=nm+": nothing detected, try again";learnQ=[];learnCur="";lsig=""}
-  renderCtrl()}).catch(function(){})},250);
+  }).catch(function(){})},250);
 
 /* ---- Speed ---- */
 RATES.forEach(function(v){var b=mk("button",null,v+" Hz");b.dataset.v=v;b.onclick=function(){
  if(v>1000&&cfg.pollHz<=1000){pending=v;$("warn").showModal()}else{cfg.pollHz=v;post();ui()}};$("rates").appendChild(b)});
 $("wno").onclick=function(){$("warn").close()};$("wyes").onclick=function(){cfg.pollHz=pending;post();ui();$("warn").close()};
-var DL=[["left","Left stick"],["right","Right stick"],["buttons","Buttons (jump, boost)"],["triggers","Triggers"]];
-toggle($("dl"),"Move all four together",{get:function(){return together},set:function(v){together=v;if(v){var m=Math.max.apply(null,DL.map(function(d){return cfg.delay[d[0]]}));DL.forEach(function(d){cfg.delay[d[0]]=m})}}});
-DL.forEach(function(d){slider($("dl"),d[1],{min:0,max:100,get:function(){return cfg.delay[d[0]]},fmt:function(v){return v+" ms"},
- set:function(v){if(together)DL.forEach(function(x){cfg.delay[x[0]]=v});else cfg.delay[d[0]]=v}})});
-$("zerob").onclick=function(){DL.forEach(function(d){cfg.delay[d[0]]=0});post();ui()};
-function checks(){var s=cfg.left,z=s.source==="off"?0:s.source==="standard"?8:s.inner,dm=Math.max.apply(null,DL.map(function(d){return cfg.delay[d[0]]})),h=$("chk");h.innerHTML="";
- [[dm===0,dm===0?"No added delay":"Input delay adds up to "+dm+" ms"],
-  [cfg.pollHz>=1000,"Polling at "+cfg.pollHz+" Hz"+(cfg.pollHz>=1000?"":" (1000 or more is snappier)")],
-  [z<=10,"Left stick deadzone is "+z+"%"+(z<=10?"":" (a smaller one responds sooner)")],
-  [!s.snapback,"Snapback filter is "+(s.snapback?"on (it can swallow small movements)":"off")]].forEach(function(r){
-  var d=mk("div","chk");d.appendChild(mk("b",r[0]?"good":"warn",r[0]?"✓":"!"));d.appendChild(mk("span",null,r[1]));h.appendChild(d)})}
 
 /* ---- Profiles ---- */
 function msg(t){$("pmsg").textContent=t}
-function settingsOf(){return clone({left:cfg.left,right:cfg.right,lt:cfg.lt,rt:cfg.rt,pollHz:cfg.pollHz,delay:cfg.delay,stall:cfg.stall,remap:cfg.remap})}
+function settingsOf(){return clone({left:cfg.left,right:cfg.right,lt:cfg.lt,rt:cfg.rt,pollHz:cfg.pollHz,stall:cfg.stall,remap:cfg.remap})}
 var SC=[["up","Back + D-pad up"],["right","Back + D-pad right"],["down","Back + D-pad down"],["left","Back + D-pad left"]];
 toggle($("sc"),"Use controller shortcuts",{get:function(){return cfg.shortcuts.enabled},set:function(v){cfg.shortcuts.enabled=v}});
 SC.forEach(function(d){var r=mk("div","row"),id="sc_"+d[0],l=mk("label",null,d[1]),s=mk("select");l.htmlFor=id;s.id=id;r.appendChild(l);r.appendChild(s);r.appendChild(mk("span"));
@@ -335,7 +313,7 @@ $("impf").onchange=function(){var f=this.files[0];this.value="";if(!f)return;var
  [].forEach.call(document.querySelectorAll(".page"),function(p){p.className="page"+(p.id==="p-"+b.dataset.p?" show":"")});$("ptitle").textContent=b.textContent;ui()}});
 function css(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
 function cv(s,u){switch(s.curve){case"relaxed":return Math.pow(u,1.6);case"extraRelaxed":return Math.pow(u,2.3);case"aggressive":return Math.pow(u,.6);case"extraAggressive":return Math.pow(u,.4);case"wide":return u*u*(3-2*u);
- case"custom":var p=[0,s.pts[0]/100,s.pts[1]/100,s.pts[2]/100,1],x=u*4,i=Math.floor(x);return i>=4?1:p[i]+(p[i+1]-p[i])*(x-i)}return u}
+ case"custom":var px=0,py=0,pp=s.cpts||[];for(var i=0;i<pp.length;i++){var X=pp[i].x/100,Y=pp[i].y/100;if(u<=X)return py+(Y-py)*(u-px)/Math.max(X-px,1e-9);px=X;py=Y}return py+(1-py)*(u-px)/Math.max(1-px,1e-9)}return u}
 function zones(s){if(s.source==="off")return{dc:0,dx:0,dy:0,ou:1};if(s.source==="standard")return{dc:.08,dx:.08,dy:.08,ou:1};
  var d=s.inner/100;return{dc:d,dx:s.adv?s.dzx/100:d,dy:s.adv?s.dzy/100:d,ou:s.outer/100}}
 function ramp(s,m,dz,ou){if(m<=dz)return 0;ou=Math.max(ou,dz+.01);var u=s.mode==="jump"?Math.min(1,m/ou):Math.min(1,(m-dz)/(ou-dz)),a=s.anti/100;return a+(1-a)*cv(s,u)}
@@ -344,10 +322,11 @@ function ui(){if(!cfg)return;var s=S();
  [].forEach.call($("rates").children,function(b){b.className=+b.dataset.v===cfg.pollHz?"on":""});
  items.forEach(function(it){it.u();it.el.style.display=(it.vis&&!it.vis(s))?"none":""});
  $("zoomb").className=zoom?"on":"";$("bypass").checked=cfg.bypass;$("src").value=cfg.source;
- checks();buildMap();
+ buildMap();
  var c=$("cv"),g=c.getContext("2d"),W=c.width,z=zones(s);g.clearRect(0,0,W,W);g.strokeStyle=css("--line");g.lineWidth=2;g.strokeRect(2,2,W-4,W-4);
  g.beginPath();g.moveTo(2,W-2);g.lineTo(W-2,2);g.setLineDash([6,6]);g.stroke();g.setLineDash([]);
- g.strokeStyle=css("--out");g.lineWidth=4;g.beginPath();for(var i=0;i<=200;i++){var m=i/200,o=ramp(s,m,0,1);i?g.lineTo(4+m*(W-8),W-4-o*(W-8)):g.moveTo(4,W-4-o*(W-8))}g.stroke()}
+ g.strokeStyle=css("--out");g.lineWidth=4;g.beginPath();for(var i=0;i<=200;i++){var m=i/200,o=ramp(s,m,0,1);i?g.lineTo(4+m*(W-8),W-4-o*(W-8)):g.moveTo(4,W-4-o*(W-8))}g.stroke();
+ if(s.curve==="custom"){var an=s.anti/100;(s.cpts||[]).forEach(function(q){var x=4+q.x/100*(W-8),y=W-4-(an+(1-an)*q.y/100)*(W-8);g.fillStyle=css("--bg");g.beginPath();g.arc(x,y,8,0,7);g.fill();g.strokeStyle=css("--acc");g.lineWidth=3;g.stroke();g.fillStyle=css("--out");g.beginPath();g.arc(x,y,3.5,0,7);g.fill()})}}
 var map=document.createElement("canvas");map.width=map.height=260;
 function hex(n){var c=css(n).replace("#","");return[parseInt(c.slice(0,2),16),parseInt(c.slice(2,4),16),parseInt(c.slice(4,6),16)]}
 function buildMap(){var N=260,g=map.getContext("2d"),im=g.createImageData(N,N),s=S(),z=zones(s),D=hex("--dead"),Rm=hex("--ramp"),M=hex("--maxc");
@@ -380,7 +359,7 @@ function poll(){fetch("/api/live").then(function(r){return r.json()}).then(funct
 $("src").onchange=function(e){cfg.source=+e.target.value;post()};
 $("bypass").onchange=function(e){cfg.bypass=e.target.checked;post()};
 $("updchk").onclick=function(){var b=this,o=b.textContent;b.textContent="Checking...";b.disabled=true;fetch("/api/update/check",{method:"POST",headers:{"X-MashInput":"1"}}).then(function(r){return r.json()}).then(function(u){var m=u.err?u.err:u.newer?"Update found: "+u.latest:"Up to date ("+u.current+")";b.textContent=m;if(u.newer)chkUpd();setTimeout(function(){b.textContent=o;b.disabled=false},3500)}).catch(function(){b.textContent="Check failed";setTimeout(function(){b.textContent=o;b.disabled=false},3500)})};
-var padBuiltin=false;
+
 function chkUpd(){fetch("/api/update").then(function(r){return r.json()}).then(function(u){var b=$("upd");if(u.newer){$("updt").textContent="Symput "+u.latest+" is available (you have "+u.current+").";b.hidden=false}}).catch(function(){})}
 chkUpd();setInterval(chkUpd,600000);
 $("updb").onclick=function(){var b=this;b.hidden=true;$("updt").textContent="Updating... Symput will restart in a new window.";fetch("/api/update/apply",{method:"POST",headers:{"X-MashInput":"1"}}).then(function(r){if(!r.ok)return r.text().then(function(m){throw new Error(m)});document.body.innerHTML="<p style='padding:30px'>Updated. Symput is restarting in a new window, you can close this one.</p>";setTimeout(function(){window.close()},400)}).catch(function(e){$("updt").textContent="Update failed: "+e.message;b.hidden=false})};

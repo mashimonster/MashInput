@@ -107,23 +107,6 @@ func TestOldSettingsStillLoad(t *testing.T) {
 	}
 }
 
-func TestDelayLine(t *testing.T) {
-	var d delayLine
-	start := time.Now()
-	d.apply(start, State{LX: 0.5, Buttons: btnBack}, Delay{})
-	cfg := Delay{Left: 20}
-	got := d.apply(start.Add(10*time.Millisecond), State{LX: 1, Buttons: 0x1000}, cfg)
-	near(t, "too early, nothing sent", got.LX, 0, 0)
-	if got.Buttons != 0x1000 {
-		t.Error("buttons have no delay and pass at once")
-	}
-	got = d.apply(start.Add(30*time.Millisecond), State{LX: 1}, cfg)
-	near(t, "after 20ms the sample from 10ms shows", got.LX, 1, 0) // sample at +10ms is 20ms old
-	if g := d.apply(start.Add(31*time.Millisecond), State{LX: 0.2}, Delay{}); g.LX != 0.2 {
-		t.Error("no delay returns the newest sample")
-	}
-}
-
 func TestSnapback(t *testing.T) {
 	var sb snapback
 	now := time.Now()
@@ -162,12 +145,12 @@ func TestProfilesAndShortcuts(t *testing.T) {
 
 func TestFixKeepsThingsSane(t *testing.T) {
 	c := defaultConfig()
-	c.Left.Inner, c.Left.Outer, c.Left.SensX, c.Delay.Left, c.PollHz, c.Source = 90, 10, 900, 500, 3, 9
+	c.Left.Inner, c.Left.Outer, c.Left.SensX, c.PollHz, c.Source = 90, 10, 900, 3, 9
 	for i := 0; i < 60; i++ {
 		c.Profiles = append(c.Profiles, Profile{Name: "  p  ", Settings: defaultSettings()})
 	}
 	c.fix()
-	if c.Left.Outer <= c.Left.Inner || c.Left.SensX != 200 || c.Delay.Left != 100 || c.PollHz != 1000 || c.Source != -1 || len(c.Profiles) != 40 || c.Profiles[0].Name != "p" {
+	if c.Left.Outer <= c.Left.Inner || c.Left.SensX != 200 || c.PollHz != 1000 || c.Source != -1 || len(c.Profiles) != 40 || c.Profiles[0].Name != "p" {
 		t.Errorf("fix left bad values: %+v", c)
 	}
 }
@@ -371,5 +354,28 @@ func TestDS4Report(t *testing.T) {
 	}
 	if btn&0xF != 1 || btn&0x20 == 0 || btn&0x100 == 0 || btn&0x2000 == 0 || btn&0x400 == 0 {
 		t.Errorf("buttons: %#x", btn)
+	}
+}
+
+func TestCustomCurve(t *testing.T) {
+	s := defaultStick()
+	s.Curve = "custom"
+	s.CPts = []CPoint{{80, 10}, {20, 60}, {20.05, 70}, {0, 5}, {50, 50}, {150, 20}}
+	s.fix()
+	if len(s.CPts) != 3 || s.CPts[0].X != 20 || s.CPts[1].X != 50 || s.CPts[2].X != 80 {
+		t.Fatalf("points not cleaned: %+v", s.CPts)
+	}
+	near(t, "at 0", curveFn(&s, 0), 0, 1e-9)
+	near(t, "at 20", curveFn(&s, 0.2), 0.6, 1e-9)
+	near(t, "halfway to 50", curveFn(&s, 0.35), 0.55, 1e-9)
+	near(t, "at 80", curveFn(&s, 0.8), 0.1, 1e-9)
+	near(t, "at 90", curveFn(&s, 0.9), 0.55, 1e-9)
+	near(t, "at 100", curveFn(&s, 1), 1, 1e-9)
+	// an old three-point curve is upgraded
+	o := defaultStick()
+	o.Curve, o.Pts = "custom", [3]float64{30, 60, 90}
+	o.fix()
+	if len(o.CPts) != 3 || o.CPts[2].Y != 90 {
+		t.Errorf("upgrade: %+v", o.CPts)
 	}
 }
