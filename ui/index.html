@@ -92,7 +92,7 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 </div>
 <div class="col"><section><h2>Deadzone</h2><div id="sl"></div></section>
 <section><h2>Response curve</h2><div id="curves"></div>
-<canvas id="cv" class="big" width="400" height="400"></canvas><p class="note" id="cvnote">Shows the curve on its own, from the end of the deadzone to max output (left to right), so the deadzone does not change its shape.</p></section>
+<canvas id="cv" class="big" width="400" height="400"></canvas></section>
 <section id="cps"><h2>Custom curve points</h2><div class="seg"><button id="cpclr">Straight line</button><button id="cpundo">Remove last point</button></div><p class="note" id="cpnote"></p></section>
 <section><h2>Stall assist</h2><div id="st"></div></section>
 </div>
@@ -186,7 +186,6 @@ head(dz,"After leaving the deadzone");
 segs(dz,[["smooth","Start smoothly from zero"],["jump","Jump to true position"]],function(){return S().mode},function(v){S().mode=v});
 slider(dz,"Anti-deadzone",{get:function(){return S().anti},set:function(v){S().anti=v}});
 slider(dz,"Corner reach",{get:function(){return S().corners},set:function(v){S().corners=v},vis:function(s){return s.shape==="square"}});
-note(dz,"Corner reach 0% behaves like Steam Input's Square. Raise it to push diagonals out to the corners sooner. Square only.",function(s){return s.shape==="square"});
 
 /* ---- Stick tweaks ---- */
 var tw=$("tw");
@@ -226,7 +225,7 @@ mkTrig("lt","Left trigger");mkTrig("rt","Right trigger");
 var CURVES=[["linear","Linear"],["relaxed","Relaxed"],["extraRelaxed","Extra relaxed"],["aggressive","Aggressive"],["extraAggressive","Extra aggressive"],["wide","Wide"],["custom","Custom"]];
 function seedCpts(s){if(!s.cpts||!s.cpts.length)s.cpts=[{x:25,y:s.pts[0]},{x:50,y:s.pts[1]},{x:75,y:s.pts[2]}]}
 segs($("curves"),CURVES,function(){return S().curve},function(v){S().curve=v;if(v==="custom")seedCpts(S())});
-reg($("cps"),function(){var n=(S().cpts||[]).length;$("cpnote").textContent="Click the graph to add a point, drag a point to move it, double-click a point to remove it. "+n+" point"+(n===1?"":"s")+" so far; the curve runs in straight lines between them.";$("cvnote").style.display=S().curve==="custom"?"none":""},function(s){return s.curve==="custom"});
+reg($("cps"),function(){var n=(S().cpts||[]).length;$("cpnote").textContent="Click the graph to add a point, drag a point to move it, double-click a point to remove it. "+n+" point"+(n===1?"":"s")+" so far; the curve runs in straight lines between them."},function(s){return s.curve==="custom"});
 $("cpclr").onclick=function(){S().cpts=[];post();ui()};
 $("cpundo").onclick=function(){if(S().cpts&&S().cpts.length){S().cpts.pop();post();ui()}};
 (function(){var c=$("cv"),drag=-1;
@@ -323,10 +322,15 @@ function ui(){if(!cfg)return;var s=S();
  items.forEach(function(it){it.u();it.el.style.display=(it.vis&&!it.vis(s))?"none":""});
  $("zoomb").className=zoom?"on":"";$("bypass").checked=cfg.bypass;$("src").value=cfg.source;
  buildMap();
- var c=$("cv"),g=c.getContext("2d"),W=c.width,z=zones(s);g.clearRect(0,0,W,W);g.strokeStyle=css("--line");g.lineWidth=2;g.strokeRect(2,2,W-4,W-4);
- g.beginPath();g.moveTo(2,W-2);g.lineTo(W-2,2);g.setLineDash([6,6]);g.stroke();g.setLineDash([]);
+ drawCurve()}
+var curDot=null;
+function drawCurve(){var s=S(),c=$("cv"),g=c.getContext("2d"),W=c.width;g.clearRect(0,0,W,W);g.strokeStyle=css("--line");g.lineWidth=2;g.strokeRect(2,2,W-4,W-4);
+ if(s.curve!=="linear"){var ls=Object.assign({},s,{curve:"linear"});g.save();g.strokeStyle=css("--mut");g.globalAlpha=.55;g.lineWidth=2;g.setLineDash([3,7]);g.lineCap="round";g.beginPath();for(var j=0;j<=200;j++){var mm=j/200,oo=ramp(ls,mm,0,1);j?g.lineTo(4+mm*(W-8),W-4-oo*(W-8)):g.moveTo(4,W-4-oo*(W-8))}g.stroke();g.restore()}
  g.strokeStyle=css("--out");g.lineWidth=4;g.beginPath();for(var i=0;i<=200;i++){var m=i/200,o=ramp(s,m,0,1);i?g.lineTo(4+m*(W-8),W-4-o*(W-8)):g.moveTo(4,W-4-o*(W-8))}g.stroke();
- if(s.curve==="custom"){var an=s.anti/100;(s.cpts||[]).forEach(function(q){var x=4+q.x/100*(W-8),y=W-4-(an+(1-an)*q.y/100)*(W-8);g.fillStyle=css("--bg");g.beginPath();g.arc(x,y,8,0,7);g.fill();g.strokeStyle=css("--acc");g.lineWidth=3;g.stroke();g.fillStyle=css("--out");g.beginPath();g.arc(x,y,3.5,0,7);g.fill()})}}
+ if(s.curve==="custom"){var an=s.anti/100;(s.cpts||[]).forEach(function(q){var x=4+q.x/100*(W-8),y=W-4-(an+(1-an)*q.y/100)*(W-8);g.fillStyle=css("--bg");g.beginPath();g.arc(x,y,8,0,7);g.fill();g.strokeStyle=css("--acc");g.lineWidth=3;g.stroke();g.fillStyle=css("--out");g.beginPath();g.arc(x,y,3.5,0,7);g.fill()})}
+ if(curDot){var dx=4+curDot.x*(W-8),dy=W-4-curDot.y*(W-8);g.save();g.strokeStyle=css("--out");g.globalAlpha=.4;g.lineWidth=1.5;g.setLineDash([4,5]);g.beginPath();g.moveTo(dx,W-4);g.lineTo(dx,dy);g.moveTo(4,dy);g.lineTo(dx,dy);g.stroke();g.restore();
+  g.fillStyle=css("--out");g.strokeStyle=css("--bg");g.lineWidth=3;g.beginPath();g.arc(dx,dy,8,0,7);g.fill();g.stroke()}
+}
 var map=document.createElement("canvas");map.width=map.height=260;
 function hex(n){var c=css(n).replace("#","");return[parseInt(c.slice(0,2),16),parseInt(c.slice(2,4),16),parseInt(c.slice(4,6),16)]}
 function buildMap(){var N=260,g=map.getContext("2d"),im=g.createImageData(N,N),s=S(),z=zones(s),D=hex("--dead"),Rm=hex("--ramp"),M=hex("--maxc");
@@ -342,9 +346,12 @@ function draw(rx,ry,ox,oy){var c=$("pad"),g=c.getContext("2d"),W=c.width,C=W/2,R
  g.strokeStyle=css("--out");g.lineWidth=2;g.beginPath();g.moveTo(C,C);g.lineTo(C+rx*R,C-ry*R);g.stroke();
  g.lineWidth=5;g.strokeStyle=css("--rawdot");g.beginPath();g.arc(C+rx*R,C-ry*R,15,0,7);g.stroke();
  g.fillStyle=css("--out");g.strokeStyle=css("--bg");g.lineWidth=3;g.beginPath();g.arc(C+ox*R,C-oy*R,9,0,7);g.fill();g.stroke()}
+function curveDotFrom(a,b,s,z){var m=s.shape==="square"?Math.max(Math.abs(a),Math.abs(b)):Math.hypot(a,b),dz=s.shape==="circle"?z.dc:(Math.abs(a)>=Math.abs(b)?z.dx:z.dy),ou=Math.max(z.ou,dz+.01),d;
+ if(m<=dz)d={x:0,y:0};else{var uu=s.mode==="jump"?Math.min(1,m/ou):Math.min(1,(m-dz)/(ou-dz));d={x:uu,y:ramp(s,m,dz,ou)}}
+ if(!curDot||Math.abs(curDot.x-d.x)>.002||Math.abs(curDot.y-d.y)>.002){curDot=d;drawCurve()}}
 function poll(){fetch("/api/live").then(function(r){return r.json()}).then(function(l){lastLive=l;
   if(rev===null)rev=l.rev;else if(l.rev!==rev){rev=l.rev;fetch("/api/config").then(function(r){return r.json()}).then(function(c){cfg=c;ui();renderProfiles()})}
-  if(cfg){var k=cur==="left"?["LX","LY"]:["RX","RY"],a=l.raw[k[0]],b=l.raw[k[1]],o=l.out,ox=o[k[0]],oy=o[k[1]],s=S(),z=zones(s);draw(a,b,ox,oy);
+  if(cfg){var k=cur==="left"?["LX","LY"]:["RX","RY"],a=l.raw[k[0]],b=l.raw[k[1]],o=l.out,ox=o[k[0]],oy=o[k[1]],s=S(),z=zones(s);draw(a,b,ox,oy);curveDotFrom(a,b,s,z);
   var phys=Math.hypot(a,b),trans=Math.hypot(ox,oy),tt=Math.min(1,trans);
   $("rv").textContent=a.toFixed(2)+", "+b.toFixed(2);$("ov").textContent=ox.toFixed(2)+", "+oy.toFixed(2);
   $("phys").textContent=Math.min(100,Math.round(phys*100))+"%";$("trans").textContent=Math.round(trans*100)+"%";
