@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Symput</title>
+<html lang="en"><head><meta charset="utf-8"><link rel="icon" type="image/png" href="/icon.png"><title>Symput</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Mrs+Saint+Delafield&family=Nothing+You+Could+Do&display=swap" rel="stylesheet">
@@ -115,6 +115,12 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 <p class="note" id="hstat">Not checked yet.</p>
 <div class="read" style="flex-wrap:wrap;gap:6px 18px;margin:6px 0"><span>Pressed: <b id="hpress">nothing</b></span></div>
 <div class="read" style="flex-wrap:wrap;gap:6px 18px;margin:0 0 6px" id="haxes"></div></div></section>
+<section style="grid-column:1/-1"><h2>What games see</h2>
+<div class="seg" id="omode"></div>
+<p class="note">Xbox makes the virtual pad an Xbox 360 pad, PlayStation makes it a DualShock 4, so games like Rocket League show the matching button symbols (Cross, Circle, Square, Triangle). Buttons are mapped A to Cross, B to Circle, X to Square, Y to Triangle, LB/RB to L1/R1, Back to Share and Start to Options. PlayStation mode has not been tried on real hardware yet: if the game stops seeing the pad, switch back to Xbox and tell me.</p></section>
+<section style="grid-column:1/-1"><h2>Make Symput player 1</h2>
+<div class="seg"><button id="reconn">Reconnect my pad</button></div>
+<p class="note" id="rcmsg">If your pad was already plugged in when Symput started, games can list the real pad first. This unplugs and re-plugs it in software so that Symput's virtual pad is first. Windows asks for permission once and the pad is gone for a second or two. It only works for Xbox-style (XInput) pads on USB, and it is untested: for a Bluetooth pad, turn it off and on yourself. PlayStation pads in raw HID mode don't need this.</p></section>
 <section style="grid-column:1/-1" id="learnsec"><h2>Learn controls</h2>
 <div class="seg"><button id="lall">Learn all missing</button><button id="lclr">Clear everything</button></div>
 <p class="note" id="lmsg">Pick a control, press Learn, keep the pad still for a second, then press or move that control.</p>
@@ -255,6 +261,8 @@ var CT=[["lxr","Left stick: push right"],["lyu","Left stick: push up"],["rxr","R
 function srcLabel(s){var pg=s.key>>>16,u=s.key&65535,n;if(pg===9)n="Button "+u;else if(pg===1)n=({48:"X axis",49:"Y axis",50:"Z axis",51:"Rx axis",52:"Ry axis",53:"Rz axis",54:"Slider",55:"Dial",56:"Wheel",57:"D-pad hat"})[u]||("usage "+u);else n="page "+pg.toString(16)+" usage "+u.toString(16);
  return s.k==="axis"?n+(s.dir<0?" (-)":" (+)"):s.k==="hat"?"D-pad hat "+s.hat:n}
 segs($("imode"),[["xinput","XInput (normal)"],["hid","PlayStation / raw HID"]],function(){return cfg.input.mode},function(v){cfg.input.mode=v});
+segs($("omode"),[["xbox","Xbox"],["ps","PlayStation"]],function(){return cfg.output==="ps"?"ps":"xbox"},function(v){cfg.output=v});
+$("reconn").onclick=function(){var m=$("rcmsg");m.textContent="Waiting for Windows to ask permission...";fetch("/api/reconnect",{method:"POST",headers:{"X-MashInput":"1"}}).then(function(r){return r.text().then(function(t){m.textContent=r.ok?t:"Could not reconnect: "+t})}).catch(function(){m.textContent="Could not reconnect."})};
 var learnQ=[],learnCur="",lsig="",devsOk=false;
 function learn(c){learnCur=c;fetch("/api/hid/learn?c="+c,{method:"POST",headers:{"X-MashInput":"1"}}).then(function(r){if(!r.ok){learnQ=[];learnCur="";lsig="";$("lmsg").textContent="Cannot learn yet: switch to Raw HID mode and make sure the pad shows up above."}})}
 function nextQ(){if(learnQ.length)learn(learnQ.shift());else learnCur=""}
@@ -315,11 +323,11 @@ function renderProfiles(){var l=$("plist");l.innerHTML="";
 $("psave").onclick=function(){var n=$("pname").value.trim();if(!n){msg("Type a name first.");return}
  var p={name:n,settings:settingsOf()},i=cfg.profiles.findIndex(function(x){return x.name===n});
  if(i>=0)cfg.profiles[i]=p;else cfg.profiles.push(p);$("pname").value="";post();renderProfiles();msg("Saved "+n+".")};
-$("exp").onclick=function(){var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify((function(){var c=JSON.parse(JSON.stringify(cfg));delete c.input;delete c.source;return c})(),null,1)],{type:"application/json"}));a.download="symput-settings.json";a.click();setTimeout(function(){URL.revokeObjectURL(a.href)},1000)};
+$("exp").onclick=function(){var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify((function(){var c=JSON.parse(JSON.stringify(cfg));delete c.input;delete c.source;delete c.output;return c})(),null,1)],{type:"application/json"}));a.download="symput-settings.json";a.click();setTimeout(function(){URL.revokeObjectURL(a.href)},1000)};
 $("imp").onclick=function(){$("impf").click()};
 $("impf").onchange=function(){var f=this.files[0];this.value="";if(!f)return;var rd=new FileReader();rd.onload=function(){var o;
  try{o=JSON.parse(rd.result);if(!o||typeof o!=="object"||!o.left||!o.right)throw 0}catch(e){msg("That file is not a Symput settings file.");return}
- if(!Array.isArray(o.profiles))o.profiles=cfg.profiles;if(!o.shortcuts)o.shortcuts=cfg.shortcuts;o.source=cfg.source;o.input=cfg.input;cfg=o;postNow().then(function(r){return r.json()}).then(function(c){cfg=c;ui();renderProfiles();msg("Settings imported.")}).catch(function(){msg("Import failed.")})};rd.readAsText(f)};
+ if(!Array.isArray(o.profiles))o.profiles=cfg.profiles;if(!o.shortcuts)o.shortcuts=cfg.shortcuts;o.source=cfg.source;o.input=cfg.input;o.output=cfg.output;cfg=o;postNow().then(function(r){return r.json()}).then(function(c){cfg=c;ui();renderProfiles();msg("Settings imported.")}).catch(function(){msg("Import failed.")})};rd.readAsText(f)};
 
 /* ---- Menus and views ---- */
 [].forEach.call(document.querySelectorAll("nav .nv"),function(b){b.onclick=function(){

@@ -20,7 +20,7 @@ func closeAppWindows()                           {}
 func platformStart()                             { _ = ownSlot.Load() }
 func openBrowser(string)                         {}
 func findXInput() *xiProc                        { return nil }
-func newOutput() (*vigemPad, error)              { return nil, errors.New("Windows only") }
+func newOutput(string) (*vigemPad, error)        { return nil, errors.New("Windows only") }
 func readPad(*xiProc, int) (State, uint32, bool) { return State{}, 0, false }
 func (p *vigemPad) Send(State) error             { return nil }
 func (p *vigemPad) Close()                       {}

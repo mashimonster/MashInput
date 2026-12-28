@@ -113,6 +113,7 @@ var (
 	ioVersion = ctl(0x803, 2)
 	ioReady   = ctl(0x804, 2)
 	ioSubmit  = ctl(0x801+0x201, 2)
+	ioSubDS4  = ctl(0x801+0x202, 2)
 	ioIndex   = ctl(0x801+0x206, 3)
 )
 
@@ -136,9 +137,11 @@ func ioctl(h syscall.Handle, code uint32, in, out []byte) error {
 type vigemPad struct {
 	bus    syscall.Handle
 	serial uint32
+	ps     bool // appears as a DualShock 4 instead of an Xbox 360 pad
 }
 
-func newOutput() (*vigemPad, error) {
+func newOutput(kind string) (*vigemPad, error) {
+	ps := kind == "ps"
 	path, err := devicePath(&vigemGUID)
 	if err != nil {
 		return nil, err
@@ -160,11 +163,16 @@ func newOutput() (*vigemPad, error) {
 		req := words(16, serial, 0, 0)
 		binary.LittleEndian.PutUint16(req[12:], 0x045E) // Xbox 360 vendor
 		binary.LittleEndian.PutUint16(req[14:], 0x028E) // Xbox 360 product
+		if ps {
+			binary.LittleEndian.PutUint32(req[8:], 2)       // target type: DualShock 4 (wired)
+			binary.LittleEndian.PutUint16(req[12:], 0x054C) // Sony
+			binary.LittleEndian.PutUint16(req[14:], 0x05C4) // DualShock 4
+		}
 		if ioctl(bus, ioPlugin, req, nil) != nil {
 			continue
 		}
 		_ = ioctl(bus, ioReady, words(8, serial), nil)
-		p := &vigemPad{bus, serial}
+		p := &vigemPad{bus, serial, ps}
 		return p, nil
 	}
 	syscall.CloseHandle(bus)
@@ -184,6 +192,14 @@ func math_round(v float64) float64 {
 }
 
 func (p *vigemPad) Send(s State) error {
+	if p.ps {
+		buf := make([]byte, 20)
+		binary.LittleEndian.PutUint32(buf[0:], 20)
+		binary.LittleEndian.PutUint32(buf[4:], p.serial)
+		r := ds4Report(s)
+		copy(buf[8:], r[:])
+		return ioctl(p.bus, ioSubDS4, buf, nil)
+	}
 	b := make([]byte, 20)
 	le := binary.LittleEndian
 	le.PutUint32(b[0:], 20)

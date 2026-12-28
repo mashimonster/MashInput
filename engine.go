@@ -133,6 +133,7 @@ type Config struct {
 	Bypass    bool      `json:"bypass"`
 	Input     InputCfg  `json:"input"`
 	Source    int       `json:"source"` // -1 auto, else XInput slot 0..3
+	Output    string    `json:"output"` // what games see: "xbox" (default) or "ps"
 	Shortcuts Shortcuts `json:"shortcuts"`
 	Profiles  []Profile `json:"profiles"`
 }
@@ -232,6 +233,9 @@ func cleanName(n string) string {
 func (c *Config) fix() {
 	c.Settings.fix()
 	c.Input.fix()
+	if c.Output != "ps" {
+		c.Output = "xbox"
+	}
 	if c.Source < -1 || c.Source > 3 {
 		c.Source = -1
 	}

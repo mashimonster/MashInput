@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"math"
 	"testing"
@@ -355,5 +356,20 @@ func TestSteamCross0x88(t *testing.T) {
 		if d := math.Abs(math.Hypot(ox, oy) - c[2]); d > 0.05 {
 			t.Errorf("cross %v: got %.3f", c, math.Hypot(ox, oy))
 		}
+	}
+}
+
+func TestDS4Report(t *testing.T) {
+	r := ds4Report(State{})
+	if r[0] != 128 && r[0] != 127 || binary.LittleEndian.Uint16(r[4:]) != 8 {
+		t.Errorf("neutral: %v", r)
+	}
+	r = ds4Report(State{LX: 1, LY: 1, RY: -1, LT: 1, Buttons: btnUp | btnRght | 0x1000 | 0x0100 | 0x0010})
+	btn := binary.LittleEndian.Uint16(r[4:])
+	if r[0] != 255 || r[1] != 0 || r[3] != 255 || r[7] != 255 {
+		t.Errorf("axes: %v", r)
+	}
+	if btn&0xF != 1 || btn&0x20 == 0 || btn&0x100 == 0 || btn&0x2000 == 0 || btn&0x400 == 0 {
+		t.Errorf("buttons: %#x", btn)
 	}
 }

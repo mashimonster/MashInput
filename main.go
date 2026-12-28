@@ -15,6 +15,9 @@ import (
 	"time"
 )
 
+//go:embed icon256.png
+var iconPNG []byte
+
 //go:embed ui/index.html
 var page []byte
 
@@ -109,6 +112,7 @@ func (a *App) run() {
 	platformStart()
 	xi := findXInput()
 	var pad *vigemPad
+	padKind := "xbox"
 	slot := -1
 	var lastPkt uint32
 	loops, pkts := 0, 0
@@ -128,6 +132,12 @@ func (a *App) run() {
 		cfg := a.cfg
 		a.mu.Unlock()
 
+		want := cfg.Output
+		if pad != nil && padKind != want { // the person switched Xbox / PlayStation
+			pad.Close()
+			pad = nil
+			a.set(func(l *Live) { l.Virtual = false })
+		}
 		hidMode := cfg.Input.Mode == "hid"
 		if !hidMode {
 			hidClose()
@@ -154,7 +164,7 @@ func (a *App) run() {
 				continue
 			}
 			if pad == nil {
-				p, err := newOutput()
+				p, err := newOutput(want)
 				a.set(func(l *Live) {
 					l.Virtual = err == nil
 					if err != nil {
@@ -166,6 +176,7 @@ func (a *App) run() {
 					continue
 				}
 				pad = p
+				padKind = want
 				first = true
 			}
 			slot = -1
@@ -194,7 +205,7 @@ func (a *App) run() {
 				for i := 0; i < 4; i++ {
 					_, _, before[i] = readPad(xi, i)
 				}
-				p, err := newOutput()
+				p, err := newOutput(want)
 				a.set(func(l *Live) {
 					l.Virtual = err == nil
 					if err != nil {
@@ -206,10 +217,11 @@ func (a *App) run() {
 					continue
 				}
 				pad = p
+				padKind = want
 				first = true
 				slot = -1
 				found := -1
-				for n := 0; n < 100 && found < 0; n++ {
+				for n := 0; n < 100 && found < 0 && want == "xbox"; n++ {
 					time.Sleep(50 * time.Millisecond)
 					for i := 0; i < 4; i++ {
 						if _, _, ok := readPad(xi, i); ok && !before[i] {
@@ -218,13 +230,17 @@ func (a *App) run() {
 						}
 					}
 				}
-				if found < 0 { // cannot tell which pad is ours, so start again
+				if want == "ps" { // a DualShock 4 does not use an XInput slot
+					ownSlot.Store(-1)
+					own = -1
+				} else if found < 0 { // cannot tell which pad is ours, so start again
 					pad.Close()
 					pad = nil
 					continue
+				} else {
+					ownSlot.Store(int32(found))
+					own = found
 				}
-				ownSlot.Store(int32(found))
-				own = found
 			}
 			src := cfg.Source
 			if src == own {
@@ -485,6 +501,22 @@ func main() {
 		c := a.cfg
 		a.mu.Unlock()
 		json.NewEncoder(w).Encode(c)
+	})
+	mux.HandleFunc("/api/reconnect", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.Header.Get("X-MashInput") != "1" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		msg, err := reconnectPads()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		w.Write([]byte(msg))
+	})
+	mux.HandleFunc("/icon.png", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(iconPNG)
 	})
 	mux.HandleFunc("/api/hh", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(hhInfo())
