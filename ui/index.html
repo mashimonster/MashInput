@@ -88,7 +88,6 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 <div class="read" style="justify-content:center;gap:14px;flex-wrap:wrap;margin:6px 0"><span><b style="color:var(--dead)">■</b> No output</span><span><b style="color:var(--ramp)">■</b> Output ramp</span><span><b style="color:var(--maxc)">■</b> Max output</span><span>○ your stick</span><span>● sent to game</span></div>
 <div id="shapes"></div>
 <div class="seg"><button id="zoomb">Zoom 3x</button><button id="copyb">Copy to other stick</button><button id="resetb">Reset stick</button></div></section>
-<section><h2>Stick tweaks</h2><div id="tw"></div></section>
 </div>
 <div class="col"><section><h2>Deadzone</h2><div id="sl"></div></section>
 <section><h2>Response curve</h2><div id="curves"></div>
@@ -186,22 +185,6 @@ head(dz,"After leaving the deadzone");
 segs(dz,[["smooth","Start smoothly from zero"],["jump","Jump to true position"]],function(){return S().mode},function(v){S().mode=v});
 slider(dz,"Anti-deadzone",{get:function(){return S().anti},set:function(v){S().anti=v}});
 slider(dz,"Corner reach",{get:function(){return S().corners},set:function(v){S().corners=v},vis:function(s){return s.shape==="square"}});
-
-/* ---- Stick tweaks ---- */
-var tw=$("tw");
-slider(tw,"Straight-line snap",{min:0,max:20,get:function(){return S().snap},set:function(v){S().snap=v},fmt:function(v){return v?v+"°":"Off"}});
-note(tw,"A nearly straight push or pull becomes perfectly straight. Higher values make diagonals harder to hold.");
-slider(tw,"Yaw sensitivity (left and right)",{min:0,max:200,get:function(){return S().sx},set:function(v){S().sx=v}});
-slider(tw,"Pitch sensitivity (up and down)",{min:0,max:200,get:function(){return S().sy},set:function(v){S().sy=v}});
-toggle(tw,"Snapback filter",{get:function(){return S().snapback},set:function(v){S().snapback=v}});
-note(tw,"Hides the small bounce to the other side when you let go of the stick. Real pulls pass straight through once they go past 35%.");
-toggle(tw,"Invert yaw",{get:function(){return S().invx},set:function(v){S().invx=v}});
-toggle(tw,"Invert pitch",{get:function(){return S().invy},set:function(v){S().invy=v}});
-btn(tw,"Calibrate center",function(){if(!lastLive)return;var s=S(),r=lastLive.raw,c=function(v){return Math.max(-.3,Math.min(.3,v))};
- s.cx=c(cur==="left"?r.LX:r.RX);s.cy=c(cur==="left"?r.LY:r.RY);post();ui()});
-note(tw,"Let go of the stick, then press Calibrate center. It treats where the stick rests now as the middle.");
-slider(tw,"Center offset, left and right",{min:-30,max:30,step:.1,get:function(){return S().cx*100},set:function(v){S().cx=v/100},fmt:function(v){return v.toFixed(1)+"%"}});
-slider(tw,"Center offset, up and down",{min:-30,max:30,step:.1,get:function(){return S().cy*100},set:function(v){S().cy=v/100},fmt:function(v){return v.toFixed(1)+"%"}});
 
 /* ---- Stall assist ---- */
 var st=$("st");

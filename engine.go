@@ -240,7 +240,17 @@ func cleanName(n string) string {
 	return n
 }
 
+// dropTweaks resets the old "stick tweaks" (removed from the menu) so a saved
+// value can no longer act without being visible anywhere.
+func (s *Settings) dropTweaks() {
+	for _, k := range []*Stick{&s.Left, &s.Right} {
+		k.Snap, k.SensX, k.SensY, k.Snapback = 0, 100, 100, false
+		k.InvX, k.InvY, k.CenterX, k.CenterY = false, false, 0, 0
+	}
+}
+
 func (c *Config) fix() {
+	c.Settings.dropTweaks()
 	c.Settings.fix()
 	c.Input.fix()
 	if c.Output != "ps" {
@@ -257,6 +267,7 @@ func (c *Config) fix() {
 	}
 	for i := range c.Profiles {
 		c.Profiles[i].Name = cleanName(c.Profiles[i].Name)
+		c.Profiles[i].Settings.dropTweaks()
 		c.Profiles[i].Settings.fix()
 	}
 	sc := &c.Shortcuts

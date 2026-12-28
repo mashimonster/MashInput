@@ -150,7 +150,7 @@ func TestFixKeepsThingsSane(t *testing.T) {
 		c.Profiles = append(c.Profiles, Profile{Name: "  p  ", Settings: defaultSettings()})
 	}
 	c.fix()
-	if c.Left.Outer <= c.Left.Inner || c.Left.SensX != 200 || c.PollHz != 1000 || c.Source != -1 || len(c.Profiles) != 40 || c.Profiles[0].Name != "p" {
+	if c.Left.Outer <= c.Left.Inner || c.Left.SensX != 100 || c.PollHz != 1000 || c.Source != -1 || len(c.Profiles) != 40 || c.Profiles[0].Name != "p" {
 		t.Errorf("fix left bad values: %+v", c)
 	}
 }
