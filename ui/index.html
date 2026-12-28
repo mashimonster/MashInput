@@ -139,6 +139,10 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 </div>
 </div></div>
 
+<dialog id="welcome"><h2>Welcome to Symput</h2>
+<p>What kind of controller do you use? This sets how Symput reads it. You can change it later on the Controller page.</p>
+<div class="seg"><button id="wxb">Xbox (or similar)</button><button id="wps">PlayStation</button></div></dialog>
+
 <dialog id="warn"><h2>Use a very high send rate?</h2>
 <p>Rates above 1000 Hz can cause problems. Symput will use one full CPU core, which can cause stutter in the game, and it may not keep up at 4000 or 8000 Hz, which can add delay instead of removing it. Most games read input far slower than this, so you may not feel a difference.</p>
 <div class="seg"><button id="wno">Cancel</button><button id="wyes" class="on">Enable anyway</button></div></dialog>
@@ -236,7 +240,7 @@ $("resetb").onclick=function(){var s=clone(DEF);s.cx=S().cx;s.cy=S().cy;cfg[cur]
 function hhLoad(){fetch("/api/hh").then(function(r){return r.json()}).then(function(i){var m=$("hhmsg"),l=$("hhlist");l.innerHTML="";
  if(!i.installed){m.textContent="HidHide is not installed. Install HidHide from nefarius.at (search for HidHide Nefarius), restart your PC once, then press Refresh.";return}
  m.textContent=i.err?"HidHide said: "+i.err:(i.devices.length?"":"No game controllers found.");
- i.devices.forEach(function(d){var r=mk("div","prow"),n=mk("span",null,d.name+(d.guess?"  (looks like your GameSir)":"")+(d.hidden?"  - hidden":"")),b=mk("button",null,d.hidden?"Show":"Hide");
+ i.devices.forEach(function(d){var r=mk("div","prow"),n=mk("span",null,d.name+(d.hidden?"  - hidden":"")),b=mk("button",null,d.hidden?"Show":"Hide");
   b.onclick=function(){b.disabled=true;m.textContent=d.hidden?"Showing...":"Hiding...";fetch("/api/hh/"+(d.hidden?"unhide":"hide")+"?id="+encodeURIComponent(d.id),{method:"POST",headers:{"X-MashInput":"1"}}).then(function(r){if(!r.ok)return r.text().then(function(x){throw new Error(x)});m.textContent=d.hidden?"Shown again. Replug the pad.":"Hidden. Now unplug and replug the pad, or restart your PC.";hhLoad()}).catch(function(e){m.textContent="Failed: "+e.message;b.disabled=false})};
   r.appendChild(n);r.appendChild(b);l.appendChild(r)})}).catch(function(){})}
 $("hhref").onclick=hhLoad;
@@ -378,6 +382,9 @@ function tearPoly(seed,inset,style,amp){var r=rnd(seed),k=[.5+r()*1.1,.5+r()*1.1
  el.style.setProperty("--ins",(2.5+r()*3.5).toFixed(1)+"px");el.style.transform="rotate("+((r()-.5)*.6).toFixed(2)+"deg)"});
 (function(){var r=rnd(31),p=["0 0"],i;for(i=0;i<=40;i++)p.push("calc(100% - "+(r()*7).toFixed(1)+"px) "+(i/40*100).toFixed(1)+"%");p.push("0 100%");nav.style.clipPath="polygon("+p.join(",")+")"})();
 applyTheme();applyAuto();
-fetch("/api/config").then(function(r){return r.json()}).then(function(c){cfg=c;ui();renderProfiles();poll()});
+fetch("/api/config").then(function(r){return r.json()}).then(function(c){cfg=c;ui();renderProfiles();poll();if(!cfg.welcomed)$("welcome").showModal()});
+$("welcome").addEventListener("cancel",function(e){e.preventDefault()});
+function welcomed(m){cfg.input.mode=m;cfg.welcomed=true;post();ui();$("welcome").close()}
+$("wxb").onclick=function(){welcomed("xinput")};$("wps").onclick=function(){welcomed("hid")};
 })();
 </script></body></html>

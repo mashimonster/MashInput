@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"time"
 )
@@ -69,7 +70,9 @@ func cfgPath() string {
 func load() Config {
 	c := defaultConfig()
 	if b, err := os.ReadFile(cfgPath()); err == nil {
-		_ = json.Unmarshal(b, &c)
+		if json.Unmarshal(b, &c) == nil && !strings.Contains(string(b), `"welcomed"`) {
+			c.Welcomed = true // settings from before this question existed: don't ask
+		}
 	}
 	c.fix()
 	return c

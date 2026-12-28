@@ -135,6 +135,7 @@ type Config struct {
 	Output    string    `json:"output"` // what games see: "xbox" (default) or "ps"
 	Shortcuts Shortcuts `json:"shortcuts"`
 	Profiles  []Profile `json:"profiles"`
+	Welcomed  bool      `json:"welcomed"` // false until the first-start question has been answered
 }
 
 func defaultStick() Stick {
