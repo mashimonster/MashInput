@@ -10,8 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync/atomic"
-	"time"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
