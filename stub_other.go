@@ -33,3 +33,5 @@ func hidClose()             {}
 
 var rawChanges uint32
 var rawDump string
+
+func keepAppIcon() {}

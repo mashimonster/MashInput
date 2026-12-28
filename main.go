@@ -553,6 +553,7 @@ func main() {
 	})
 	updateRoutes(mux)
 	safeGo("updater", updateLoop)
+	safeGo("icon", keepAppIcon)
 	mux.HandleFunc("/api/quit", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && r.Header.Get("X-MashInput") == "1" {
 			go func() { closeAppWindows(); time.Sleep(250 * time.Millisecond); os.Exit(0) }()

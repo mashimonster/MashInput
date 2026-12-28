@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync/atomic"
+	"time"
 	"syscall"
 	"unsafe"
 )
@@ -269,4 +270,36 @@ func closeAppWindows() {
 		return 1
 	})
 	enum.Call(cb, 0)
+}
+
+// keepAppIcon gives the Symput window our own icon, loaded from the exe's
+// resources at exact sizes. The browser otherwise builds the taskbar icon from
+// the page favicon, which comes out blurry.
+func keepAppIcon() {
+	u32 := syscall.NewLazyDLL("user32.dll")
+	k32 := syscall.NewLazyDLL("kernel32.dll")
+	enum, getTitle, send := u32.NewProc("EnumWindows"), u32.NewProc("GetWindowTextW"), u32.NewProc("SendMessageW")
+	loadImg, getMod := u32.NewProc("LoadImageW"), k32.NewProc("GetModuleHandleW")
+	mod, _, _ := getMod.Call(0)
+	load := func(sz uintptr) uintptr {
+		h, _, _ := loadImg.Call(mod, 1, 1, sz, sz, 0) // resource id 1, IMAGE_ICON
+		return h
+	}
+	big, small := load(64), load(32)
+	if big == 0 || small == 0 {
+		return
+	}
+	cb := syscall.NewCallback(func(h uintptr, _ uintptr) uintptr {
+		var b [64]uint16
+		n, _, _ := getTitle.Call(h, uintptr(unsafe.Pointer(&b[0])), 64)
+		if n > 0 && syscall.UTF16ToString(b[:n]) == "Symput" {
+			send.Call(h, 0x0080, 1, big)   // WM_SETICON, ICON_BIG
+			send.Call(h, 0x0080, 0, small) // ICON_SMALL
+		}
+		return 1
+	})
+	for {
+		enum.Call(cb, 0)
+		time.Sleep(2 * time.Second)
+	}
 }
