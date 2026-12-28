@@ -17,7 +17,7 @@ nav button.nv{text-align:left;border:0;border-radius:2px;padding:8px 12px;backgr
 nav button.nv:hover{background:rgba(0,0,0,.18)}
 nav button.nv.on{background:var(--tape);color:#fff;transform:rotate(-1.4deg);box-shadow:0 2px 0 rgba(0,0,0,.25)}
 .foot{margin-top:auto;padding-top:10px;display:flex;flex-direction:column;gap:7px}.foot label{font-size:13px;display:flex;gap:6px;align-items:center}
-.foot button{background:rgba(255,255,255,.38);color:var(--navtx);border:0;border-radius:2px;padding:6px 10px}.foot button.on{background:var(--tape)}
+.foot button{background:rgba(255,255,255,.38);color:var(--navtx);border:0;border-radius:2px;padding:6px 10px}.foot button.on{background:#2a6b82;color:#fff}
 .tag{align-self:flex-start;background:var(--tape);color:#fff;font:400 26px/1 "Mrs Saint Delafield","Segoe Script",cursive;padding:4px 14px 6px;transform:rotate(-2.5deg);margin:2px 0}
 .chip{padding:3px 10px;border:1px solid rgba(0,0,0,.4);border-radius:99px;font-size:13px;text-align:center;color:var(--navtx)}.chip.ok{background:var(--tape);color:var(--out);border-color:var(--out)}
 .body{flex:1;min-width:0;padding:16px 28px 48px}
@@ -368,7 +368,7 @@ $("bypass").onchange=function(e){cfg.bypass=e.target.checked;post()};
 $("updchk").onclick=function(){var b=this,o=b.textContent;b.textContent="Checking...";b.disabled=true;fetch("/api/update/check",{method:"POST",headers:{"X-MashInput":"1"}}).then(function(r){return r.json()}).then(function(u){var m=u.err?u.err:u.newer?"Update found: "+u.latest:"Up to date ("+u.current+")";b.textContent=m;if(u.newer)chkUpd();setTimeout(function(){b.textContent=o;b.disabled=false},3500)}).catch(function(){b.textContent="Check failed";setTimeout(function(){b.textContent=o;b.disabled=false},3500)})};
 
 function chkUpd(){fetch("/api/update").then(function(r){return r.json()}).then(function(u){var b=$("upd");if(u.newer){$("updt").textContent="Symput "+u.latest+" is available (you have "+u.current+").";b.hidden=false}}).catch(function(){})}
-chkUpd();setInterval(chkUpd,600000);
+chkUpd();[3000,8000,20000].forEach(function(t){setTimeout(chkUpd,t)});setInterval(chkUpd,600000);
 $("updb").onclick=function(){var b=this;b.hidden=true;$("updt").textContent="Updating... Symput will restart in a new window.";fetch("/api/update/apply",{method:"POST",headers:{"X-MashInput":"1"}}).then(function(r){if(!r.ok)return r.text().then(function(m){throw new Error(m)});document.body.innerHTML="<p style='padding:30px'>Updated. Symput is restarting in a new window, you can close this one.</p>";setTimeout(function(){window.close()},400)}).catch(function(e){$("updt").textContent="Update failed: "+e.message;b.hidden=false})};
 $("quit").onclick=function(){fetch("/api/quit",{method:"POST",headers:{"X-MashInput":"1"}});document.body.innerHTML="<p style='padding:30px'>Symput has stopped. You can close this window.</p>";setTimeout(function(){try{window.close()}catch(e){}},150)};
 function sto(k,v){try{localStorage.setItem(k,v)}catch(e){}}function ld(k){try{return localStorage.getItem(k)}catch(e){return null}}
