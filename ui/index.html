@@ -88,12 +88,12 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 <div class="read" style="justify-content:center;gap:14px;flex-wrap:wrap;margin:6px 0"><span><b style="color:var(--dead)">■</b> No output</span><span><b style="color:var(--ramp)">■</b> Output ramp</span><span><b style="color:var(--maxc)">■</b> Max output</span><span>○ your stick</span><span>● sent to game</span></div>
 <div id="shapes"></div>
 <div class="seg"><button id="zoomb">Zoom 3x</button><button id="copyb">Copy to other stick</button><button id="resetb">Reset stick</button></div></section>
+<section><h2>Jump deadzone</h2><div id="st"></div></section>
 </div>
 <div class="col"><section><h2>Deadzone</h2><div id="sl"></div></section>
 <section><h2>Response curve</h2><div id="curves"></div>
 <canvas id="cv" class="big" width="400" height="400"></canvas></section>
 <section id="cps"><h2>Custom curve points</h2><div class="seg"><button id="cpclr">Straight line</button><button id="cpundo">Remove last point</button></div><p class="note" id="cpnote"></p></section>
-<section><h2>Stall assist</h2><div id="st"></div></section>
 </div>
 </div>
 
@@ -101,41 +101,40 @@ body.auto nav.open,body.auto nav:has(:focus-visible){transform:none;transition:t
 
 
 <div class="page" id="p-hide"><section style="grid-column:1/-1"><h2>Hide my real controller</h2>
-<p class="note" style="margin:0 0 8px">Games see two players when they see both your real pad and Symput's virtual one. HidHide fixes that: it hides the real pad from everything except Symput. Choose your pad below and press Hide.</p>
+<p class="note" style="margin:0 0 8px">Hides your real pad from games so they only see Symput's virtual one (needs HidHide).</p>
 <div id="hhmsg" class="note"></div><div id="hhlist"></div>
 <div class="seg"><button id="hhref">Refresh</button></div>
-<p class="note">After hiding, unplug and replug the pad (or restart your PC) and close Rocket League first. Symput has to stay in the same place on disk, because HidHide remembers its path. To get your pad back for other apps, press Show.</p>
-<p class="note">Untested on real hardware: if Symput stops seeing the pad after hiding, press Show and tell me.</p></section></div>
+<p class="note">After hiding, replug the pad and close the game first. Keep Symput in the same folder. Press Show to undo.</p></section></div>
 <div class="page" id="p-ctrl"><section style="grid-column:1/-1"><h2>Input source</h2>
 <div class="seg" id="imode"></div>
-<p class="note">XInput is the normal mode and sees the standard Xbox buttons. PlayStation / raw HID reads a DualSense or DualShock 4 directly over USB. Bluetooth is not supported in that mode.</p>
+<p class="note">PlayStation / raw HID reads a DualSense or DualShock 4 over USB (no Bluetooth).</p>
 <div id="hidbox"><div class="row"><label for="hdev">Controller</label><select id="hdev"></select><button id="hrefresh">Refresh</button></div>
 <p class="note" id="hstat">Not checked yet.</p>
 <div class="read" style="flex-wrap:wrap;gap:6px 18px;margin:6px 0"><span>Pressed: <b id="hpress">nothing</b></span></div>
 <div class="read" style="flex-wrap:wrap;gap:6px 18px;margin:0 0 6px" id="haxes"></div></div>
 <div class="row" style="margin-top:8px"><label for="src">Read from</label><select id="src"><option value="-1">Auto</option><option value="0">Slot 1</option><option value="1">Slot 2</option><option value="2">Slot 3</option><option value="3">Slot 4</option></select><span></span></div>
 <div id="slots"></div>
-<p class="note">Slots only matter in XInput mode. Move your stick and watch which slot says "moving".</p></section>
+</section>
 <section style="grid-column:1/-1"><h2>Emulated controller</h2>
 <div class="seg" id="omode"></div>
-<p class="note">Xbox makes the virtual pad an Xbox 360 pad, PlayStation makes it a DualShock 4, so games like Rocket League show the matching button symbols (Cross, Circle, Square, Triangle). Buttons are mapped A to Cross, B to Circle, X to Square, Y to Triangle, LB/RB to L1/R1, Back to Share and Start to Options. PlayStation mode has not been tried on real hardware yet: if the game stops seeing the pad, switch back to Xbox and tell me.</p>
+<p class="note">Sets which button symbols games show (Xbox, or Cross/Circle/Square/Triangle).</p>
 <h2 style="margin-top:14px">Make Symput player 1</h2>
 <div class="seg"><button id="reconn">Reconnect my pad</button></div>
-<p class="note" id="rcmsg">If your pad was already plugged in when Symput started, games can list the real pad first. This unplugs and re-plugs it in software so that Symput's virtual pad is first. Windows asks for permission once and the pad is gone for a second or two. It only works for Xbox-style (XInput) pads on USB, and it is untested: for a Bluetooth pad, turn it off and on yourself. PlayStation pads in raw HID mode don't need this.</p></section>
-<section><h2>Trigger deadzones</h2><div id="tr"></div><p class="note">Gray is the raw pull, green is what the game gets. Start is where output begins, end is where it reaches full.</p></section>
+<p class="note" id="rcmsg">Unplugs and re-plugs your pad in software so Symput's virtual pad becomes player 1. XInput pads on USB only.</p></section>
+<section><h2>Trigger deadzones</h2><div id="tr"></div></section>
 <section><h2>Polling rate</h2><div class="hz"><span id="hz">0</span> Hz</div>
 <div class="read" style="margin:8px 0"><span>Pad reports <b id="pz">0</b>/s</span></div>
 <div class="seg" id="rates"></div>
-<p class="note">How many times per second Symput reads and sends. Your pad's own rate is set by the pad or its software, and the game may read input far less often than either.</p></section>
+</section>
 </div>
 <div class="page" id="p-prof">
-<section><h2>Saved profiles</h2><p class="note" style="margin:0 0 6px">Your current settings save by themselves. A profile is a named copy you can switch back to.</p>
+<section><h2>Saved profiles</h2>
 <div class="pform"><input type="text" id="pname" maxlength="40" placeholder="Profile name, e.g. Freestyle" aria-label="Profile name"><button id="psave" class="on">Save profile</button></div>
 <div id="plist"></div>
 <h3>Share or back up</h3><div class="seg"><button id="exp">Export settings</button><button id="imp">Import settings</button></div><input type="file" id="impf" accept=".json,application/json" hidden>
 <p class="note" id="pmsg" role="status"></p></section>
 <section><h2>Controller shortcuts</h2><div id="sc"></div>
-<p class="note">Hold Back (View on Xbox) and press a direction to load a profile. Back plus a right stick click turns bypass on or off. The game still sees Back, but not the second button.</p></section>
+<p class="note">Hold Back and press a direction to load a profile. Back + right stick click toggles bypass.</p></section>
 </div>
 </div></div>
 
@@ -192,8 +191,8 @@ slider(dz,"Corner reach",{get:function(){return S().corners},set:function(v){S()
 
 /* ---- Stall assist ---- */
 var st=$("st");
-toggle(st,"Raise the deadzone when I jump",{get:function(){return cfg.stall.enabled},set:function(v){cfg.stall.enabled=v}});
-note(st,"For a split second after you press jump, the deadzone on the sticks below goes up, so tiny stick movements cannot spoil a stall. Your normal deadzone stays as it is the rest of the time.");
+toggle(st,"Enabled",{get:function(){return cfg.stall.enabled},set:function(v){cfg.stall.enabled=v}});
+note(st,"Briefly raises the deadzone after you press jump, so small stick movements can't spoil a stall.");
 head(st,"Jump button",function(){return cfg.stall.enabled});
 segs(st,[["a","A / Cross"],["b","B / Circle"],["x","X / Square"],["y","Y / Triangle"],["lb","LB / L1"],["rb","RB / R1"]],function(){return cfg.stall.btn},function(v){cfg.stall.btn=v},function(){return cfg.stall.enabled});
 slider(st,"Extra deadzone",{min:1,max:40,get:function(){return cfg.stall.extra},set:function(v){cfg.stall.extra=v},fmt:function(v){return "+"+Math.round(v)+"%"},vis:function(){return cfg.stall.enabled}});
@@ -212,7 +211,7 @@ mkTrig("lt","Left trigger");mkTrig("rt","Right trigger");
 var CURVES=[["linear","Linear"],["relaxed","Relaxed"],["extraRelaxed","Extra relaxed"],["aggressive","Aggressive"],["extraAggressive","Extra aggressive"],["wide","Wide"],["custom","Custom"]];
 function seedCpts(s){if(!s.cpts||!s.cpts.length)s.cpts=[{x:25,y:s.pts[0]},{x:50,y:s.pts[1]},{x:75,y:s.pts[2]}]}
 segs($("curves"),CURVES,function(){return S().curve},function(v){S().curve=v;if(v==="custom")seedCpts(S())});
-reg($("cps"),function(){var n=(S().cpts||[]).length;$("cpnote").textContent="Click the graph to add a point, drag a point to move it, double-click a point to remove it. "+n+" point"+(n===1?"":"s")+" so far; the curve runs in straight lines between them."},function(s){return s.curve==="custom"});
+reg($("cps"),function(){var n=(S().cpts||[]).length;$("cpnote").textContent="Click to add a point, drag to move, double-click to remove. "+n+" point"+(n===1?"":"s")},function(s){return s.curve==="custom"});
 $("cpclr").onclick=function(){S().cpts=[];post();ui()};
 $("cpundo").onclick=function(){if(S().cpts&&S().cpts.length){S().cpts.pop();post();ui()}};
 (function(){var c=$("cv"),drag=-1;
