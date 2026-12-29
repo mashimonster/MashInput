@@ -192,7 +192,7 @@ slider(dz,"Corner reach",{get:function(){return S().corners},set:function(v){S()
 /* ---- Stall assist ---- */
 var st=$("st");
 toggle(st,"Enabled",{get:function(){return cfg.stall.enabled},set:function(v){cfg.stall.enabled=v}});
-note(st,"Briefly raises the deadzone after you press jump, so small stick movements can't spoil a stall.");
+note(st,"Briefly raises the deadzone after you press jump.");
 head(st,"Jump button",function(){return cfg.stall.enabled});
 segs(st,[["a","A / Cross"],["b","B / Circle"],["x","X / Square"],["y","Y / Triangle"],["lb","LB / L1"],["rb","RB / R1"]],function(){return cfg.stall.btn},function(v){cfg.stall.btn=v},function(){return cfg.stall.enabled});
 slider(st,"Extra deadzone",{min:1,max:40,get:function(){return cfg.stall.extra},set:function(v){cfg.stall.extra=v},fmt:function(v){return "+"+Math.round(v)+"%"},vis:function(){return cfg.stall.enabled}});
